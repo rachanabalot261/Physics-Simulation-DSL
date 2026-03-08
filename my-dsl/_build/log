@@ -1,0 +1,6 @@
+# dune init proj my-dsl
+# OCAMLPARAM: unset
+# Shared cache: enabled-except-user-rules
+# Shared cache location: /home/palaksh/.cache/dune/db
+# Workspace root: /mnt/c/Users/DELL/SWE_Project/my-dsl
+# Auto-detected concurrency: 20
