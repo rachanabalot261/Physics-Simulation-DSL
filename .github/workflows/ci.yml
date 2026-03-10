@@ -1,0 +1,49 @@
+name: OCaml CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: ocaml/opam:ubuntu-22.04-ocaml-5.2
+      options: --user root
+    env:
+      OPAMROOT: /home/opam/.opam
+      OPAMROOTISOK: 1
+
+    defaults:
+      run:
+        working-directory: my-dsl
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore opam cache
+        id: opam-test-cache
+        uses: actions/cache@v4
+        with:
+          path: /home/opam/.opam
+          key: opam-test-${{ runner.os }}-ocaml-5.2-v1
+          restore-keys: |
+            opam-test-${{ runner.os }}-ocaml-5.2-
+            opam-test-${{ runner.os }}-
+      - name: Restore dune cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dune
+          key: dune-${{ runner.os }}-${{ hashFiles('**/*.ml', '**/*.mli') }}
+          restore-keys: dune-${{ runner.os }}-
+
+      - name: Install dependencies
+        if: steps.opam-test-cache.outputs.cache-hit != 'true'
+        run: opam install dune ounit2 -y
+
+      - name: Build
+        run: opam exec -- dune build
+
+      - name: Run tests
+        run: opam exec -- dune runtest
