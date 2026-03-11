@@ -121,3 +121,51 @@ let rec tokenize chars =
   | c :: t ->
       Printf.printf "Lexing Error: Illegal Character '%c'\n" c;
       tokenize t
+
+
+(* Helper to get just the name of the kind *)
+let kind_to_string = function
+  | MAKE -> "MAKE"
+  | BODY -> "BODY"
+  | FORCE -> "FORCE"
+  | RUN -> "RUN"
+  | MASS -> "MASS"
+  | POS -> "POS"
+  | VEL -> "VEL"
+  | SHAPE -> "SHAPE"
+  | STEPS -> "STEPS"
+  | DT -> "DT"
+  | CIRCLE -> "CIRCLE" 
+  | BOX -> "BOX"
+  | IF -> "IF" 
+  | LAMBDA -> "LAMBDA" 
+  | VAR -> "VAR" 
+  | TIME -> "TIME"
+  | EQUALS -> "EQUALS" 
+  | COMMA -> "COMMA" 
+  | LPAREN -> "LPAREN" 
+  | RPAREN -> "RPAREN" 
+  | LBRACE -> "LBRACE" 
+  | RBRACE -> "RBRACE"
+  | PLUS -> "PLUS" 
+  | MINUS -> "MINUS" 
+  | STAR -> "STAR" 
+  | SLASH -> "SLASH"
+  | GT -> "GT" 
+  | LT -> "LT" 
+  | GE -> "GE" 
+  | LE -> "LE" 
+  | NE -> "NE"
+  | IDENT _ -> "IDENT" 
+  | FLOAT _ -> "FLOAT" 
+  | EOF -> "EOF"
+
+
+let rec print_tokens tok_list =
+  match tok_list with
+  | [] -> ""
+  | {kind=EOF;_} :: _ -> "EOF"
+  | tok :: rest ->
+      let kind_str = kind_to_string tok.kind in
+      kind_str ^ " " ^ tok.text ^ " " ^ tok.lit_val ^ "\n"
+      ^ print_tokens rest
