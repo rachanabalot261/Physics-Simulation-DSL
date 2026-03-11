@@ -121,11 +121,3 @@ let rec tokenize chars =
   | c :: t ->
       Printf.printf "Lexing Error: Illegal Character '%c'\n" c;
       tokenize t
-
-
-(* entry function *)
-
-let lex str =
-  let chars = str |> String.to_seq |> List.of_seq in
-  tokenize chars
-
