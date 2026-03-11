@@ -1,10 +1,8 @@
 name: OCaml CI
-
 on:
   push:
     branches: [main]
   pull_request:
-
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -14,14 +12,11 @@ jobs:
     env:
       OPAMROOT: /home/opam/.opam
       OPAMROOTISOK: 1
-
     defaults:
       run:
         working-directory: my-dsl
-
     steps:
       - uses: actions/checkout@v4
-
       - name: Restore opam cache
         id: opam-test-cache
         uses: actions/cache@v4
@@ -37,13 +32,14 @@ jobs:
           path: ~/.cache/dune
           key: dune-${{ runner.os }}-${{ hashFiles('**/*.ml', '**/*.mli') }}
           restore-keys: dune-${{ runner.os }}-
-
       - name: Install dependencies
         if: steps.opam-test-cache.outputs.cache-hit != 'true'
-        run: opam install dune ounit2 -y
-
+        run: opam install dune ounit2 ocamlformat -y
       - name: Build
         run: opam exec -- dune build
-
+      - name: Lint (ocamlformat)
+        run: |
+          opam exec -- ocamlformat --check lib/*.ml bin/*.ml test/*.ml \
+          || (echo "Fix with: ocamlformat --inplace lib/*.ml bin/*.ml test/*.ml" && exit 1)
       - name: Run tests
         run: opam exec -- dune runtest
