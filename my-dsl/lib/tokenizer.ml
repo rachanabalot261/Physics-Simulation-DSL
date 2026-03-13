@@ -87,37 +87,36 @@ let rec tokenize chars =
       :: tokenize rest
   (* identifiers / keywords *)
   | c :: t when is_alpha c || c = '_' ->
-    let rec read_id acc = function
-      | d :: rest when is_alpha d || is_digit d || d = '_' -> 
-          read_id (d :: acc) rest
-      | rest -> (string_of_chars (List.rev acc), rest)
-    in
+      let rec read_id acc = function
+        | d :: rest when is_alpha d || is_digit d || d = '_' ->
+            read_id (d :: acc) rest
+        | rest -> (string_of_chars (List.rev acc), rest)
+      in
 
-    let id, rest = read_id [ c ] t in
+      let id, rest = read_id [ c ] t in
 
-    let kind =
-      match id with
-      | "make" -> MAKE
-      | "body" -> BODY
-      | "force" -> FORCE
-      | "run" -> RUN
-      | "mass" -> MASS
-      | "pos" -> POS
-      | "vel" -> VEL
-      | "shape" -> SHAPE
-      | "steps" -> STEPS
-      | "dt" -> DT
-      | "circle" -> CIRCLE
-      | "box" -> BOX
-      | "if" -> IF
-      | "lambda" -> LAMBDA
-      | "var" -> VAR
-      | "time" -> TIME
-      | _ -> IDENT id
-    in
+      let kind =
+        match id with
+        | "make" -> MAKE
+        | "body" -> BODY
+        | "force" -> FORCE
+        | "run" -> RUN
+        | "mass" -> MASS
+        | "pos" -> POS
+        | "vel" -> VEL
+        | "shape" -> SHAPE
+        | "steps" -> STEPS
+        | "dt" -> DT
+        | "circle" -> CIRCLE
+        | "box" -> BOX
+        | "if" -> IF
+        | "lambda" -> LAMBDA
+        | "var" -> VAR
+        | "time" -> TIME
+        | _ -> IDENT id
+      in
 
-    { kind; text = id; lit_val = "" } :: tokenize rest
-    
+      { kind; text = id; lit_val = "" } :: tokenize rest
   (* error *)
   | _ -> failwith "Error"
 
