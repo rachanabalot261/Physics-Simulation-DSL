@@ -86,40 +86,40 @@ let rec tokenize chars =
       { kind = FLOAT (float_of_string n_str); text = n_str; lit_val = n_str }
       :: tokenize rest
   (* identifiers / keywords *)
-  | c :: t when is_alpha c ->
-      let rec read_id acc = function
-        | d :: rest when is_alpha d || is_digit d -> read_id (d :: acc) rest
-        | rest -> (string_of_chars (List.rev acc), rest)
-      in
+  | c :: t when is_alpha c || c = '_' ->
+    let rec read_id acc = function
+      | d :: rest when is_alpha d || is_digit d || d = '_' -> 
+          read_id (d :: acc) rest
+      | rest -> (string_of_chars (List.rev acc), rest)
+    in
 
-      let id, rest = read_id [ c ] t in
+    let id, rest = read_id [ c ] t in
 
-      let kind =
-        match id with
-        | "make" -> MAKE
-        | "body" -> BODY
-        | "force" -> FORCE
-        | "run" -> RUN
-        | "mass" -> MASS
-        | "pos" -> POS
-        | "vel" -> VEL
-        | "shape" -> SHAPE
-        | "steps" -> STEPS
-        | "dt" -> DT
-        | "circle" -> CIRCLE
-        | "box" -> BOX
-        | "if" -> IF
-        | "lambda" -> LAMBDA
-        | "var" -> VAR
-        | "time" -> TIME
-        | _ -> IDENT id
-      in
+    let kind =
+      match id with
+      | "make" -> MAKE
+      | "body" -> BODY
+      | "force" -> FORCE
+      | "run" -> RUN
+      | "mass" -> MASS
+      | "pos" -> POS
+      | "vel" -> VEL
+      | "shape" -> SHAPE
+      | "steps" -> STEPS
+      | "dt" -> DT
+      | "circle" -> CIRCLE
+      | "box" -> BOX
+      | "if" -> IF
+      | "lambda" -> LAMBDA
+      | "var" -> VAR
+      | "time" -> TIME
+      | _ -> IDENT id
+    in
 
-      { kind; text = id; lit_val = "" } :: tokenize rest
+    { kind; text = id; lit_val = "" } :: tokenize rest
+    
   (* error *)
-  | c :: t ->
-      Printf.printf "Lexing Error: Illegal Character '%c'\n" c;
-      tokenize t
+  | _ -> failwith "Error"
 
 (* Helper to get just the name of the kind *)
 let kind_to_string = function
