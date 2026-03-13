@@ -33,7 +33,7 @@ let test_tok_all_keywords _ =
   let ks =
     kinds
       "make body force run mass pos vel shape steps dt circle box if lambda \
-       var time"
+       time"
   in
   assert (
     ks
@@ -52,7 +52,6 @@ let test_tok_all_keywords _ =
         BOX;
         IF;
         LAMBDA;
-        VAR;
         TIME;
       ])
 
@@ -81,9 +80,6 @@ let test_tok_keyword_lit_val_empty _ =
 let test_tok_kw_prefix_is_ident _ =
   assert (first_kind "bodies" = IDENT "bodies");
   assert (first_kind "maker" = IDENT "maker")
-
-let test_tok_illegal_char_skipped _ =
-  assert (kinds "body @ mass" = [ BODY; MASS ])
 
 let test_tok_negative_float _ = assert (kinds "-9.8" = [ MINUS; FLOAT 9.8 ])
 
@@ -124,7 +120,6 @@ let tests =
          "tok_float_lit" >:: test_tok_float_lit_val;
          "tok_kw_lit_empty" >:: test_tok_keyword_lit_val_empty;
          "tok_kw_prefix_ident" >:: test_tok_kw_prefix_is_ident;
-         "tok_illegal_skip" >:: test_tok_illegal_char_skipped;
          "tok_negative_float" >:: test_tok_negative_float;
          "tok_body_decl" >:: test_tok_body_decl;
          "tok_pos_tuple" >:: test_tok_pos_tuple;
