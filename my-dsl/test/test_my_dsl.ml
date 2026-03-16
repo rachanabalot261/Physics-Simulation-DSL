@@ -31,14 +31,11 @@ let test_tok_always_eof _ =
 
 let test_tok_all_keywords _ =
   let ks =
-    kinds
-      "make body force run mass pos vel shape steps dt circle box if lambda \
-       time"
+    kinds "body force run mass pos vel shape steps dt circle box if time and"
   in
   assert (
     ks
     = [
-        MAKE;
         BODY;
         FORCE;
         RUN;
@@ -51,8 +48,8 @@ let test_tok_all_keywords _ =
         CIRCLE;
         BOX;
         IF;
-        LAMBDA;
         TIME;
+        AND;
       ])
 
 let test_tok_two_char_ops _ =
@@ -86,12 +83,12 @@ let test_tok_negative_float _ = assert (kinds "-9.8" = [ MINUS; FLOAT 9.8 ])
 let test_tok_body_decl _ =
   assert (
     kinds "body b { mass = 1.0 }"
-    = [ BODY; IDENT "b"; LBRACE; MASS; EQUALS; FLOAT 1.0; RBRACE ])
+    = [ BODY; IDENT "b"; LBRACE; MASS; ASSIGN; FLOAT 1.0; RBRACE ])
 
 let test_tok_pos_tuple _ =
   assert (
     kinds "pos = (0.0, 0.0)"
-    = [ POS; EQUALS; LPAREN; FLOAT 0.0; COMMA; FLOAT 0.0; RPAREN ])
+    = [ POS; ASSIGN; LPAREN; FLOAT 0.0; COMMA; FLOAT 0.0; RPAREN ])
 
 let tests =
   "tokenizer tests"

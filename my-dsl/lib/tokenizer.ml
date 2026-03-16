@@ -1,5 +1,4 @@
 type token_kind =
-  | MAKE
   | BODY
   | FORCE
   | RUN
@@ -12,10 +11,11 @@ type token_kind =
   | CIRCLE
   | BOX
   | IF
-  | LAMBDA
-  | VAR
   | TIME
-  | EQUALS
+  | ASSIGN
+  | AND
+  | OR
+  | NOT
   | COMMA
   | LPAREN
   | RPAREN
@@ -30,6 +30,7 @@ type token_kind =
   | GE
   | LE
   | NE
+  | EQUALS
   | IDENT of string
   | FLOAT of float
   | EOF
@@ -61,12 +62,14 @@ let rec tokenize chars =
   | '>' :: '=' :: t -> { kind = GE; text = ">="; lit_val = "" } :: tokenize t
   | '<' :: '=' :: t -> { kind = LE; text = "<="; lit_val = "" } :: tokenize t
   | '!' :: '=' :: t -> { kind = NE; text = "!="; lit_val = "" } :: tokenize t
+  | '=' :: '=' :: t ->
+      { kind = EQUALS; text = "=="; lit_val = "" } :: tokenize t
   (* symbols *)
   | '{' :: t -> { kind = LBRACE; text = "{"; lit_val = "" } :: tokenize t
   | '}' :: t -> { kind = RBRACE; text = "}"; lit_val = "" } :: tokenize t
   | '(' :: t -> { kind = LPAREN; text = "("; lit_val = "" } :: tokenize t
   | ')' :: t -> { kind = RPAREN; text = ")"; lit_val = "" } :: tokenize t
-  | '=' :: t -> { kind = EQUALS; text = "="; lit_val = "" } :: tokenize t
+  | '=' :: t -> { kind = ASSIGN; text = "="; lit_val = "" } :: tokenize t
   | ',' :: t -> { kind = COMMA; text = ","; lit_val = "" } :: tokenize t
   (* operators *)
   | '+' :: t -> { kind = PLUS; text = "+"; lit_val = "" } :: tokenize t
@@ -76,15 +79,18 @@ let rec tokenize chars =
   | '>' :: t -> { kind = GT; text = ">"; lit_val = "" } :: tokenize t
   | '<' :: t -> { kind = LT; text = "<"; lit_val = "" } :: tokenize t
   (* numbers *)
-  | c :: t when is_digit c || c = '-' ->
+  | c :: t when is_digit c ->
       let rec read_num acc = function
-        | d :: rest when is_digit d || d = '.' || d = 'e' || d = '-' ->
+        | d :: rest when is_digit d || is_alpha d || d = '_' || d = '.' ->
             read_num (d :: acc) rest
         | rest -> (string_of_chars (List.rev acc), rest)
       in
       let n_str, rest = read_num [ c ] t in
-      { kind = FLOAT (float_of_string n_str); text = n_str; lit_val = n_str }
-      :: tokenize rest
+      let value =
+        try float_of_string n_str
+        with Failure _ -> failwith ("Invalid literal: " ^ n_str)
+      in
+      { kind = FLOAT value; text = n_str; lit_val = n_str } :: tokenize rest
   (* identifiers / keywords *)
   | c :: t when is_alpha c || c = '_' ->
       let rec read_id acc = function
@@ -97,7 +103,9 @@ let rec tokenize chars =
 
       let kind =
         match id with
-        | "make" -> MAKE
+        | "and" -> AND
+        | "or" -> OR
+        | "not" -> NOT
         | "body" -> BODY
         | "force" -> FORCE
         | "run" -> RUN
@@ -110,8 +118,6 @@ let rec tokenize chars =
         | "circle" -> CIRCLE
         | "box" -> BOX
         | "if" -> IF
-        | "lambda" -> LAMBDA
-        | "var" -> VAR
         | "time" -> TIME
         | _ -> IDENT id
       in
@@ -122,7 +128,10 @@ let rec tokenize chars =
 
 (* Helper to get just the name of the kind *)
 let kind_to_string = function
-  | MAKE -> "MAKE"
+  | AND -> "AND"
+  | OR -> "OR"
+  | NOT -> "NOT"
+  | ASSIGN -> "ASSIGN"
   | BODY -> "BODY"
   | FORCE -> "FORCE"
   | RUN -> "RUN"
@@ -135,8 +144,6 @@ let kind_to_string = function
   | CIRCLE -> "CIRCLE"
   | BOX -> "BOX"
   | IF -> "IF"
-  | LAMBDA -> "LAMBDA"
-  | VAR -> "VAR"
   | TIME -> "TIME"
   | EQUALS -> "EQUALS"
   | COMMA -> "COMMA"

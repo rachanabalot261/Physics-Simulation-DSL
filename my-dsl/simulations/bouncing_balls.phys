@@ -1,4 +1,5 @@
-    make body earth {
+    12e7
+    body earth {
         mass = 5.97e24
         pos = (0, 0)
         vel = (0, 0)
