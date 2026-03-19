@@ -11,6 +11,9 @@ type token_kind =
   | CIRCLE
   | BOX
   | IF
+  | THEN
+  | ELSE
+  | TARGETS
   | TIME
   | ASSIGN
   | AND
@@ -21,6 +24,7 @@ type token_kind =
   | RPAREN
   | LBRACE
   | RBRACE
+  | DOT
   | PLUS
   | MINUS
   | STAR
@@ -78,6 +82,7 @@ let rec tokenize chars =
   | '/' :: t -> { kind = SLASH; text = "/"; lit_val = "" } :: tokenize t
   | '>' :: t -> { kind = GT; text = ">"; lit_val = "" } :: tokenize t
   | '<' :: t -> { kind = LT; text = "<"; lit_val = "" } :: tokenize t
+  | '.' :: t -> { kind = DOT; text = "."; lit_val = "" } :: tokenize t
   (* numbers *)
   | c :: t when is_digit c ->
       let rec read_num acc = function
@@ -118,7 +123,10 @@ let rec tokenize chars =
         | "circle" -> CIRCLE
         | "box" -> BOX
         | "if" -> IF
+        | "then" -> THEN
+        | "else" -> ELSE
         | "time" -> TIME
+        | "targets" -> TARGETS
         | _ -> IDENT id
       in
 
@@ -144,7 +152,10 @@ let kind_to_string = function
   | CIRCLE -> "CIRCLE"
   | BOX -> "BOX"
   | IF -> "IF"
+  | THEN -> "THEN"
+  | ELSE -> "ELSE"
   | TIME -> "TIME"
+  | TARGETS -> "TARGETS"
   | EQUALS -> "EQUALS"
   | COMMA -> "COMMA"
   | LPAREN -> "LPAREN"
@@ -155,6 +166,7 @@ let kind_to_string = function
   | MINUS -> "MINUS"
   | STAR -> "STAR"
   | SLASH -> "SLASH"
+  | DOT -> "DOT"
   | GT -> "GT"
   | LT -> "LT"
   | GE -> "GE"
