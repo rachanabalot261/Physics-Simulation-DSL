@@ -244,3 +244,28 @@ let check_window prog =
   in
   check "width" prog.window.width @ check "height" prog.window.height
 
+
+(* shape dimensions *)
+let check_shape_dims prog =
+  List.concat_map
+    (fun b ->
+      match b.shape with
+      | Circle (Float r) when r <= 0.0 ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': circle radius must be positive (got %g)" b.name r);
+          ]
+      | Rectangle (Float w, _) when w <= 0.0 ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': box width must be positive (got %g)" b.name w);
+          ]
+      | Rectangle (_, Float h) when h <= 0.0 ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': box height must be positive (got %g)" b.name h);
+          ]
+      | _ -> [])
+    prog.bodies
+
+
