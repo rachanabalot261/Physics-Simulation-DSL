@@ -132,3 +132,68 @@ let check_force_lambdas prog =
                  (i + 1));
           ])
     prog.forces
+
+(* run block *)
+let check_run_block prog =
+  let built_ins = [ "time" ] in
+  let bodies = body_names prog in
+
+  let is_known env id =
+    List.mem id env || List.mem id built_ins || List.mem id bodies
+  in
+
+  let check_expr env expr =
+    free_idents [] expr
+    |> List.sort_uniq compare
+    |> List.filter_map (fun id ->
+           if is_known env id then None
+           else
+             Some
+               (gen_error
+                  (Printf.sprintf
+                     "run block: identifier '%s' used before it was declared" id)))
+  in
+
+  let rec check_stmts env stmts =
+    match stmts with
+    | [] -> ([], env)
+
+    | Assign (name, expr) :: rest ->
+        let errs = check_expr env expr in
+
+        let reuse_warn =
+          if not (is_known env name) then
+            [
+              gen_warn
+                (Printf.sprintf
+                   "run block: '%s' assigned without 'var'; treating as new declaration"
+                   name);
+            ]
+          else []
+        in
+
+        let rest_errs, final_env = check_stmts (name :: env) rest in
+        (errs @ reuse_warn @ rest_errs, final_env)
+
+    | If (cond, block) :: rest ->
+        let cond_errs = check_expr env cond in
+
+        let type_warn =
+          match cond with
+          | Float _ ->
+              [
+                gen_warn
+                  "run block: if-condition is a float literal — did you mean a comparison?";
+              ]
+          | _ -> []
+        in
+
+        let block_errs, _ = check_stmts env block in
+        let rest_errs, final_env = check_stmts env rest in
+
+        (cond_errs @ type_warn @ block_errs @ rest_errs, final_env)
+  in
+
+  let errs, _ = check_stmts [] prog.run.body in
+  errs
+
