@@ -1,5 +1,10 @@
 open Ast
 
+module StringSet = Set.Make(String)
+
+let concat_mapi f lst =
+  List.concat (List.mapi f lst)
+
 (* new defined types *)
 type severity = 
   | Error
@@ -75,3 +80,55 @@ let all_program_exprs prog =
   @ List.concat_map force_exprs prog.forces
   @ run_exprs prog.run
 
+(* duplicate body names *)
+let check_duplicate_bodies prog =
+  let seen = Hashtbl.create (List.length prog.bodies) in
+  List.filter_map
+    (fun b ->
+      if Hashtbl.mem seen b.name then
+        Some
+          (gen_error
+             (Printf.sprintf "Duplicate body declaration: '%s' is defined more than once" b.name))
+      else (
+        Hashtbl.add seen b.name ();
+        None))
+    prog.bodies
+
+(* force targets reference to defined bodies *)
+let check_force_targets prog =
+  let known = body_names prog in
+  let known_set =
+    List.fold_left (fun acc b -> StringSet.add b acc) StringSet.empty known
+  in
+
+  concat_mapi
+    (fun i f ->
+      match f.targets with
+      | None -> []
+      | Some targets ->
+          List.filter_map
+            (fun t ->
+              if StringSet.mem t known_set then None
+              else
+                Some
+                  (gen_error
+                     (Printf.sprintf
+                        "Force #%d: target '%s' is not a declared body"
+                        (i + 1) t)))
+            targets)
+    prog.forces
+
+(* check force lambda *)
+let check_force_lambdas prog =
+  concat_mapi
+    (fun i f ->
+      match f.lambda with
+      | (Lambda (_)) -> []
+      | _ ->
+          [
+            gen_error
+              (Printf.sprintf
+                 "Force #%d: 'lambda' field is not a valid lambda expression"
+                 (i + 1));
+          ])
+    prog.forces
