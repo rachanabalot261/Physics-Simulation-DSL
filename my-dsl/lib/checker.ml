@@ -269,3 +269,40 @@ let check_shape_dims prog =
     prog.bodies
 
 
+(* body mass *)
+let check_body_mass prog =
+  List.concat_map
+    (fun b ->
+      match (b.body_type, b.mass) with
+      (* Dynamic cases *)
+      | Dynamic, None ->
+          [
+            gen_warn
+              (Printf.sprintf
+                 "Body '%s': dynamic body has no mass — simulation may behave unexpectedly"
+                 b.name);
+          ]
+      | Dynamic, Some (Float m) when m <= 0.0 ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': mass must be positive (got %g)" b.name m);
+          ]
+      | Dynamic, Some (Float _) -> []
+      | Dynamic, Some _ ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': mass must be a float value" b.name);
+          ]
+
+      (* Static cases *)
+      | Static, Some _ ->
+          [
+            gen_warn
+              (Printf.sprintf
+                 "Body '%s': static body has a mass specified — mass is ignored"
+                 b.name);
+          ]
+      | Static, None -> [])
+    prog.bodies
+
+
