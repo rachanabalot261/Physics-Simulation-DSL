@@ -341,3 +341,46 @@ let check_run_params prog =
   steps_err @ dt_err
 
 
+(* unused body *)
+let check_unused_bodies prog =
+  (* targets *)
+  let targeted =
+    List.concat_map
+      (fun f -> match f.targets with None -> [] | Some ts -> ts)
+      prog.forces
+  in
+
+  (* force lambda references *)
+  let force_exprs =
+  List.concat_map
+    (fun f -> free_idents [] f.lambda)
+    prog.forces
+  in
+
+  (* recursive stmt traversal *)
+  let rec stmt_exprs = function
+    | Assign (_, e) -> free_idents [] e
+    | If (c, blk) ->
+        free_idents [] c @ List.concat_map stmt_exprs blk
+  in
+
+  let run_exprs =
+    List.concat_map stmt_exprs prog.run.body
+  in
+
+  let used =
+    List.sort_uniq compare (targeted @ force_exprs @ run_exprs)
+  in
+
+  List.filter_map
+    (fun b ->
+      if List.mem b.name used then None
+      else
+        Some
+          (gen_warn
+             (Printf.sprintf
+                "Body '%s' is declared but never referenced in any force or run block"
+                b.name)))
+    prog.bodies
+
+
