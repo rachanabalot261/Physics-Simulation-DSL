@@ -306,3 +306,38 @@ let check_body_mass prog =
     prog.bodies
 
 
+(* run block - steps and dt *)
+let check_run_params prog =
+  let steps_err =
+    match prog.run.steps with
+    | Float s when s <= 0.0 ->
+        [
+          gen_error
+            (Printf.sprintf "run: 'steps' must be positive (got %g)" s);
+        ]
+    | Float _ -> []
+    | _ ->
+        [
+          gen_error
+            "run: 'steps' must be a numeric value";
+        ]
+  in
+
+  let dt_err =
+    match prog.run.dt with
+    | Float d when d <= 0.0 ->
+        [
+          gen_error
+            (Printf.sprintf "run: 'dt' must be positive (got %g)" d);
+        ]
+    | Float _ -> []
+    | _ ->
+        [
+          gen_error
+            "run: 'dt' must be a float value";
+        ]
+  in
+
+  steps_err @ dt_err
+
+
