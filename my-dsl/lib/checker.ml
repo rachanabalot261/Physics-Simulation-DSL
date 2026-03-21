@@ -2,8 +2,11 @@ open Ast
 
 module StringSet = Set.Make(String)
 
+
+(* helper func *)
 let concat_mapi f lst =
   List.concat (List.mapi f lst)
+
 
 (* new defined types *)
 type severity = 
@@ -15,6 +18,7 @@ type diagnostic = {
   msg : string
 }
 
+
 (* generate msg *)
 let gen_error str = {severity=Error ; msg=str}
 let gen_warn str = {severity=Warning ; msg=str}
@@ -22,6 +26,7 @@ let gen_warn str = {severity=Warning ; msg=str}
 
 (* names of defined bodies in prog *)
 let body_names prog = List.map (fun b -> b.name) prog.bodies
+
 
 (* cover all ident nodes in expr *)
 let rec free_idents bound expr =
@@ -38,6 +43,7 @@ let rec free_idents bound expr =
   | Lambda (p1, p2, body) -> free_idents (p1 :: p2 :: bound) body
   | Call (f, args) -> free_idents bound f @ List.concat_map (free_idents bound) args
 
+
 (* sub-expr *)
 let rec sub_exprs expr = expr :: (
   match expr with
@@ -48,11 +54,13 @@ let rec sub_exprs expr = expr :: (
     | _ -> []
   )
 
+
 (* expr reachable from statement *)
 (* nested if blocks will be handled later *)
 let stmt_exprs = function
   | Assign (_, e) -> [e]
   | If (cond, _) -> [cond]
+
 
 (* all expr in prog *)
 let all_program_exprs prog =
@@ -80,6 +88,7 @@ let all_program_exprs prog =
   @ List.concat_map force_exprs prog.forces
   @ run_exprs prog.run
 
+
 (* duplicate body names *)
 let check_duplicate_bodies prog =
   let seen = Hashtbl.create (List.length prog.bodies) in
@@ -93,6 +102,7 @@ let check_duplicate_bodies prog =
         Hashtbl.add seen b.name ();
         None))
     prog.bodies
+
 
 (* force targets reference to defined bodies *)
 let check_force_targets prog =
@@ -118,6 +128,7 @@ let check_force_targets prog =
             targets)
     prog.forces
 
+
 (* check force lambda *)
 let check_force_lambdas prog =
   concat_mapi
@@ -132,6 +143,7 @@ let check_force_lambdas prog =
                  (i + 1));
           ])
     prog.forces
+
 
 (* run block *)
 let check_run_block prog =
@@ -196,4 +208,39 @@ let check_run_block prog =
 
   let errs, _ = check_stmts [] prog.run.body in
   errs
+
+
+(* division by zero *)
+let check_div_zero_in_expr expr =
+  let all = expr :: sub_exprs expr in
+  List.filter_map
+    (fun e ->
+      match e with
+      | Binary (_, Div, Float 0.0) ->
+          Some (gen_error "Division by zero (literal 0.0) is not allowed")
+      | _ -> None)
+    all
+
+let check_all_div_zero prog =
+  all_program_exprs prog
+  |> List.concat_map check_div_zero_in_expr
+  |> List.sort_uniq compare
+
+
+(* window *)
+let check_window prog =
+  let check name = function
+    | Float v when v <= 0.0 ->
+        [
+          gen_error
+            (Printf.sprintf "window: %s must be positive (got %g)" name v);
+        ]
+    | Float _ -> []
+    | _ ->
+        [
+          gen_error
+            (Printf.sprintf "window: %s must be a float value" name);
+        ]
+  in
+  check "width" prog.window.width @ check "height" prog.window.height
 
