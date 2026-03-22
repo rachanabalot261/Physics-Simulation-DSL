@@ -393,7 +393,19 @@ let check_run_params prog =
         ]
   in
 
-  steps_err @ dt_err
+  let dt_steps_err =
+    match (prog.run.dt, prog.run.steps) with
+    | Float d, Float s when d > s ->
+        [
+          gen_error
+            (Printf.sprintf
+               "run: 'dt' (%g) must not exceed 'steps' (%g) — simulation would never advance"
+               d s);
+        ]
+    | _ -> []
+  in
+
+  steps_err @ dt_err @ dt_steps_err
 
 
 (* unused body *)
