@@ -288,3 +288,17 @@ let check_unused_bodies prog =
     prog.bodies
 
 
+(* no bodies *)
+let check_empty_program prog =
+  if prog.bodies = [] then
+    [ gen_warn "Program declares no bodies — simulation will be empty" ]
+  else []
+
+
+(* no forces *)
+let check_no_forces prog =
+  if prog.forces = [] then
+    [ gen_warn "Program declares no forces — bodies will move with constant velocity" ]
+  else []
+
+
