@@ -46,12 +46,46 @@ let expect_ident ps =
    Precedence: if → or → and → not → cmp → add → mul → unary → postfix → primary
    -------------------------------------------------- *)
 
-let rec parse_expr ps = parse_add_expr ps (* entry point *)
-and parse_if_expr _ps = failwith "TODO" (* if e then e else e → IfExpr *)
-and parse_or_expr _ps = failwith "TODO" (* e or e *)
-and parse_and_expr _ps = failwith "TODO" (* e and e *)
-and parse_not_expr _ps = failwith "TODO" (* not e *)
-and parse_cmp_expr _ps = failwith "TODO" (* == != < <= > >= non-associative *)
+let rec parse_expr ps = parse_if_expr ps (* entry point *)
+and parse_if_expr ps =
+  if check ps IF then begin
+    ignore (advance ps);
+    let cond   = parse_or_expr ps in
+    ignore (expect ps THEN);
+    let then_e = parse_expr ps in
+    ignore (expect ps ELSE);
+    let else_e = parse_expr ps in
+    IfExpr (cond, then_e, else_e)
+  end else
+    parse_or_expr ps (* if e then e else e → IfExpr *)
+and parse_or_expr ps =
+  let lhs = parse_and_expr ps in
+  let rec loop acc =
+    if check ps OR
+    then (ignore (advance ps); loop (Logical (acc, Or, parse_and_expr ps)))
+    else acc
+  in loop lhs (* e or e *)
+and parse_and_expr ps =
+  let lhs = parse_not_expr ps in
+  let rec loop acc =
+    if check ps AND
+    then (ignore (advance ps); loop (Logical (acc, And, parse_not_expr ps)))
+    else acc
+  in loop lhs (* e and e *)
+and parse_not_expr ps =
+  if check ps NOT
+  then (ignore (advance ps); Not (parse_not_expr ps))
+  else parse_cmp_expr ps (* not e *)
+and parse_cmp_expr ps =
+  let lhs = parse_add_expr ps in
+  match current_kind ps with
+  | GT     -> ignore (advance ps); Binary (lhs, Gt, parse_add_expr ps)
+  | LT     -> ignore (advance ps); Binary (lhs, Lt, parse_add_expr ps)
+  | GE     -> ignore (advance ps); Binary (lhs, Ge, parse_add_expr ps)
+  | LE     -> ignore (advance ps); Binary (lhs, Le, parse_add_expr ps)
+  | EQUALS -> ignore (advance ps); Binary (lhs, Eq, parse_add_expr ps)
+  | NE     -> ignore (advance ps); Binary (lhs, Ne, parse_add_expr ps)
+  | _      -> lhs (* == != < <= > >= non-associative *)
 
 and parse_add_expr ps =
   let lhs = parse_mul_expr ps in
