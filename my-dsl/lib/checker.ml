@@ -239,6 +239,135 @@ let check_run_block prog =
   errs
 
 
+(* div-zero check *)
+let check_div_zero_in_expr expr =
+  let all = expr :: sub_exprs expr in
+  List.filter_map
+    (fun e ->
+      match e with
+      | Binary (_, Div, Float 0.0) ->
+          Some (gen_error "Division by zero (literal 0.0) is not allowed")
+      | _ -> None)
+    all
+
+let check_all_div_zero prog =
+  all_program_exprs prog
+  |> List.concat_map check_div_zero_in_expr
+  |> List.sort_uniq compare
+
+
+(* window check *)
+let check_window prog =
+  let check name = function
+    | Float v when v <= 0.0 ->
+        [
+          gen_error
+            (Printf.sprintf "window: %s must be positive (got %g)" name v);
+        ]
+    | Float _ -> []
+    | _ ->
+        [
+          gen_error
+            (Printf.sprintf "window: %s must be a float value" name);
+        ]
+  in
+  check "width" prog.window.width @ check "height" prog.window.height
+
+
+(* shape checks *)
+let check_shape_dims prog =
+  List.concat_map
+    (fun b ->
+      match b.shape with
+      | Circle (Float r) when r <= 0.0 ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': circle radius must be positive (got %g)" b.name r);
+          ]
+      | Rectangle (Float w, _) when w <= 0.0 ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': box width must be positive (got %g)" b.name w);
+          ]
+      | Rectangle (_, Float h) when h <= 0.0 ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': box height must be positive (got %g)" b.name h);
+          ]
+      | _ -> [])
+    prog.bodies
+
+
+(* mass checks *)
+let check_body_mass prog =
+  List.concat_map
+    (fun b ->
+      match (b.body_type, b.mass) with
+      | Dynamic, None ->
+          [
+            gen_warn
+              (Printf.sprintf
+                 "Body '%s': dynamic body has no mass — simulation may behave unexpectedly"
+                 b.name);
+          ]
+      | Dynamic, Some (Float m) when m <= 0.0 ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': mass must be positive (got %g)" b.name m);
+          ]
+      | Dynamic, Some (Float _) -> []
+      | Dynamic, Some _ ->
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': mass must be a float value" b.name);
+          ]
+
+      | Static, Some _ ->
+          [
+            gen_warn
+              (Printf.sprintf
+                 "Body '%s': static body has a mass specified — mass is ignored"
+                 b.name);
+          ]
+      | Static, None -> [])
+    prog.bodies
+
+
+(* run param checks *)
+let check_run_params prog =
+  let steps_err =
+    match prog.run.steps with
+    | Float s when s <= 0.0 ->
+        [
+          gen_error
+            (Printf.sprintf "run: 'steps' must be positive (got %g)" s);
+        ]
+    | Float _ -> []
+    | _ ->
+        [
+          gen_error
+            "run: 'steps' must be a numeric value";
+        ]
+  in
+
+  let dt_err =
+    match prog.run.dt with
+    | Float d when d <= 0.0 ->
+        [
+          gen_error
+            (Printf.sprintf "run: 'dt' must be positive (got %g)" d);
+        ]
+    | Float _ -> []
+    | _ ->
+        [
+          gen_error
+            "run: 'dt' must be a float value";
+        ]
+  in
+
+  steps_err @ dt_err
+
+
 (* unused body *)
 let check_unused_bodies prog =
   let targeted =
