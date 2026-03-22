@@ -431,3 +431,47 @@ let check_no_forces prog =
   else []
 
 
+(* all checks *)
+let analyse prog =
+  let checks = [
+    check_window;
+    check_empty_program;
+    check_no_forces;
+    check_duplicate_bodies;
+    check_force_targets;
+    check_force_lambdas;
+    check_shape_dims;
+    check_body_mass;
+    check_run_params;
+    check_run_block;
+    check_all_div_zero;
+    check_unused_bodies;
+  ] in
+
+  let all = List.concat_map (fun f -> f prog) checks in
+  List.partition (fun d -> d.severity = Error) all
+
+
+(* print helpers *)
+let p_diagnostic d =
+  let prefix =
+    match d.severity with
+    | Error -> "\027[31mERROR\027[0m"
+    | Warning -> "\027[33mWARN\027[0m"
+  in
+  Printf.sprintf "[%s] %s" prefix d.msg
+
+let p_result (errors, warnings) =
+  match (errors, warnings) with
+  | [], [] ->
+      "\027[32mStatic analysis passed — no issues found.\027[0m"
+  | _ ->
+      let lines =
+        List.map p_diagnostic errors @ List.map p_diagnostic warnings
+      in
+      Printf.sprintf "%d error(s), %d warning(s):\n%s"
+        (List.length errors)
+        (List.length warnings)
+        (String.concat "\n" lines)
+
+
