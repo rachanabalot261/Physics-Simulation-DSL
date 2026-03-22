@@ -1,5 +1,6 @@
 open Tokenizer
 open Ast
+open My_utils
 
 exception ParseError of string
 
@@ -332,7 +333,7 @@ let parse_force ps =
   ignore (expect ps RBRACE);
   { lambda; targets }
 
-(* run { steps = e  dt = e  stmt* } *)
+(* run { steps = e  dt = e }  then stmts until EOF *)
 let parse_run ps =
   ignore (expect ps RUN);
   ignore (expect ps LBRACE);
@@ -342,35 +343,27 @@ let parse_run ps =
   ignore (expect ps DT);
   ignore (expect ps ASSIGN);
   let dt = parse_expr ps in
-  let body = parse_block ps in
-  ignore (expect ps RBRACE);
+  ignore (expect ps RBRACE);         (* close the run { } block *)
+  let body = parse_block ps in       (* stmts continue until EOF *)
   { steps; dt; body }
 
 (* window { width = e  height = e }
    optional — defaults to 800x600 if absent *)
 let parse_window ps =
-  ignore (expect ps (IDENT "window"));
-  ignore (expect ps LBRACE);
-  ignore (expect ps (IDENT "width"));
-  ignore (expect ps ASSIGN);
-  let width = parse_expr ps in
-  ignore (expect ps (IDENT "height"));
-  ignore (expect ps ASSIGN);
-  let height = parse_expr ps in
-  ignore (expect ps RBRACE);
-  { width; height }
+  match (peek_at ps 0).kind, (peek_at ps 1).kind with
+  | FLOAT _, FLOAT _ ->
+      let w = parse_expr ps in
+      let h = parse_expr ps in
+      { width = w; height = h }
+  | _ ->
+      { width = Float 800.0; height = Float 600.0 }
 
 (* --------------------------------------------------
    Entry point
    [window]  body*  force*  run  EOF
    -------------------------------------------------- *)
 let parse_program ps =
-  let window =
-    if check ps (IDENT "window") then
-      parse_window ps
-    else
-      { width = Float 800.0; height = Float 600.0 }
-  in
+  let window = parse_window ps in
   (* global assignments — IDENT = expr before any body declarations *)
   let rec parse_globals acc =
     match current_kind ps with
@@ -395,9 +388,13 @@ let parse_program ps =
   in
   let forces = parse_forces [] in
   let run = parse_run ps in
-  ignore (expect ps EOF);
   { window; globals; bodies; forces; run }
 
 let parse source =
-  source |> String.to_seq |> List.of_seq |> tokenize |> make_parser
+  source
+  |> explode
+  |> tokenize
+  |> make_parser
   |> parse_program
+
+  
