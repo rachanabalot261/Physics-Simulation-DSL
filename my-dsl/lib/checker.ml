@@ -41,22 +41,34 @@ let rec free_idents bound expr =
   | BodyField (e, _) -> free_idents bound e
   | Component (e, _) -> free_idents bound e
   | Lambda (p1, p2, body) -> free_idents (p1 :: p2 :: bound) body
-  | Call (f, args) -> free_idents bound f @ List.concat_map (free_idents bound) args
+  | IfExpr (c, t, e) ->
+      free_idents bound c @ free_idents bound t @ free_idents bound e
 
 
 (* sub-expr *)
-let rec sub_exprs expr = expr :: (
-  match expr with
-    | Binary (l, _, r) | Logical (l, _, r) | Tuple (l, r) -> sub_exprs l @ sub_exprs r
-    | Unary (_, e) | Not e | BodyField (e, _) | Component (e, _) -> sub_exprs e
+let rec sub_exprs expr =
+  expr ::
+  (match expr with
+    | Binary (l, _, r)
+    | Logical (l, _, r)
+    | Tuple (l, r) ->
+        sub_exprs l @ sub_exprs r
+
+    | Unary (_, e)
+    | Not e
+    | BodyField (e, _)
+    | Component (e, _) ->
+        sub_exprs e
+
+    | IfExpr (c, t, e) ->
+        sub_exprs c @ sub_exprs t @ sub_exprs e
+
     | Lambda (_, _, body) -> sub_exprs body
-    | Call (f, args) -> sub_exprs f @ List.concat_map sub_exprs args
     | _ -> []
   )
 
 
 (* expr reachable from statement *)
-(* nested if blocks will be handled later *)
 let stmt_exprs = function
   | Assign (_, e) -> [e]
   | If (cond, _) -> [cond]
@@ -72,7 +84,15 @@ let all_program_exprs prog =
       | Circle e -> sub_exprs e
       | Rectangle (w, h) -> sub_exprs w @ sub_exprs h)
   in
+
   let force_exprs f = sub_exprs f.lambda in
+
+  let global_exprs =
+    List.concat_map
+      (fun s -> List.concat_map sub_exprs (stmt_exprs s))
+      prog.globals
+  in
+
   let run_exprs r =
     sub_exprs r.steps @ sub_exprs r.dt
     @ List.concat_map
@@ -81,10 +101,15 @@ let all_program_exprs prog =
           | Assign (_, e) -> sub_exprs e
           | If (c, blk) ->
               sub_exprs c
-              @ List.concat_map (fun s2 -> List.concat_map sub_exprs (stmt_exprs s2)) blk)
+              @ List.concat_map
+                  (fun s2 ->
+                    List.concat_map sub_exprs (stmt_exprs s2))
+                  blk)
         r.body
   in
-  List.concat_map body_exprs prog.bodies
+
+  global_exprs
+  @ List.concat_map body_exprs prog.bodies
   @ List.concat_map force_exprs prog.forces
   @ run_exprs prog.run
 
@@ -97,7 +122,9 @@ let check_duplicate_bodies prog =
       if Hashtbl.mem seen b.name then
         Some
           (gen_error
-             (Printf.sprintf "Duplicate body declaration: '%s' is defined more than once" b.name))
+             (Printf.sprintf
+                "Duplicate body declaration: '%s' is defined more than once"
+                b.name))
       else (
         Hashtbl.add seen b.name ();
         None))
@@ -134,7 +161,8 @@ let check_force_lambdas prog =
   concat_mapi
     (fun i f ->
       match f.lambda with
-      | (Lambda (_)) -> []
+      (* 🟡 improved pattern *)
+      | Lambda (_, _, _) -> []
       | _ ->
           [
             gen_error
@@ -163,7 +191,8 @@ let check_run_block prog =
              Some
                (gen_error
                   (Printf.sprintf
-                     "run block: identifier '%s' used before it was declared" id)))
+                     "run block: identifier '%s' used before it was declared"
+                     id)))
   in
 
   let rec check_stmts env stmts =
@@ -210,154 +239,18 @@ let check_run_block prog =
   errs
 
 
-(* division by zero *)
-let check_div_zero_in_expr expr =
-  let all = expr :: sub_exprs expr in
-  List.filter_map
-    (fun e ->
-      match e with
-      | Binary (_, Div, Float 0.0) ->
-          Some (gen_error "Division by zero (literal 0.0) is not allowed")
-      | _ -> None)
-    all
-
-let check_all_div_zero prog =
-  all_program_exprs prog
-  |> List.concat_map check_div_zero_in_expr
-  |> List.sort_uniq compare
-
-
-(* window *)
-let check_window prog =
-  let check name = function
-    | Float v when v <= 0.0 ->
-        [
-          gen_error
-            (Printf.sprintf "window: %s must be positive (got %g)" name v);
-        ]
-    | Float _ -> []
-    | _ ->
-        [
-          gen_error
-            (Printf.sprintf "window: %s must be a float value" name);
-        ]
-  in
-  check "width" prog.window.width @ check "height" prog.window.height
-
-
-(* shape dimensions *)
-let check_shape_dims prog =
-  List.concat_map
-    (fun b ->
-      match b.shape with
-      | Circle (Float r) when r <= 0.0 ->
-          [
-            gen_error
-              (Printf.sprintf "Body '%s': circle radius must be positive (got %g)" b.name r);
-          ]
-      | Rectangle (Float w, _) when w <= 0.0 ->
-          [
-            gen_error
-              (Printf.sprintf "Body '%s': box width must be positive (got %g)" b.name w);
-          ]
-      | Rectangle (_, Float h) when h <= 0.0 ->
-          [
-            gen_error
-              (Printf.sprintf "Body '%s': box height must be positive (got %g)" b.name h);
-          ]
-      | _ -> [])
-    prog.bodies
-
-
-(* body mass *)
-let check_body_mass prog =
-  List.concat_map
-    (fun b ->
-      match (b.body_type, b.mass) with
-      (* Dynamic cases *)
-      | Dynamic, None ->
-          [
-            gen_warn
-              (Printf.sprintf
-                 "Body '%s': dynamic body has no mass — simulation may behave unexpectedly"
-                 b.name);
-          ]
-      | Dynamic, Some (Float m) when m <= 0.0 ->
-          [
-            gen_error
-              (Printf.sprintf "Body '%s': mass must be positive (got %g)" b.name m);
-          ]
-      | Dynamic, Some (Float _) -> []
-      | Dynamic, Some _ ->
-          [
-            gen_error
-              (Printf.sprintf "Body '%s': mass must be a float value" b.name);
-          ]
-
-      (* Static cases *)
-      | Static, Some _ ->
-          [
-            gen_warn
-              (Printf.sprintf
-                 "Body '%s': static body has a mass specified — mass is ignored"
-                 b.name);
-          ]
-      | Static, None -> [])
-    prog.bodies
-
-
-(* run block - steps and dt *)
-let check_run_params prog =
-  let steps_err =
-    match prog.run.steps with
-    | Float s when s <= 0.0 ->
-        [
-          gen_error
-            (Printf.sprintf "run: 'steps' must be positive (got %g)" s);
-        ]
-    | Float _ -> []
-    | _ ->
-        [
-          gen_error
-            "run: 'steps' must be a numeric value";
-        ]
-  in
-
-  let dt_err =
-    match prog.run.dt with
-    | Float d when d <= 0.0 ->
-        [
-          gen_error
-            (Printf.sprintf "run: 'dt' must be positive (got %g)" d);
-        ]
-    | Float _ -> []
-    | _ ->
-        [
-          gen_error
-            "run: 'dt' must be a float value";
-        ]
-  in
-
-  steps_err @ dt_err
-
-
 (* unused body *)
 let check_unused_bodies prog =
-  (* targets *)
   let targeted =
     List.concat_map
       (fun f -> match f.targets with None -> [] | Some ts -> ts)
       prog.forces
   in
 
-  (* force lambda references *)
   let force_exprs =
-  List.concat_map
-    (fun f -> free_idents [] f.lambda)
-    prog.forces
+    List.concat_map (fun f -> free_idents [] f.lambda) prog.forces
   in
 
-  (* recursive stmt traversal *)
   let rec stmt_exprs = function
     | Assign (_, e) -> free_idents [] e
     | If (c, blk) ->
@@ -368,8 +261,19 @@ let check_unused_bodies prog =
     List.concat_map stmt_exprs prog.run.body
   in
 
+  let global_exprs =
+    List.concat_map
+      (fun s ->
+        match s with
+        | Assign (_, e) -> free_idents [] e
+        | If (c, blk) ->
+            free_idents [] c @ List.concat_map stmt_exprs blk)
+      prog.globals
+  in
+
   let used =
-    List.sort_uniq compare (targeted @ force_exprs @ run_exprs)
+    List.sort_uniq compare
+      (targeted @ force_exprs @ run_exprs @ global_exprs)
   in
 
   List.filter_map
