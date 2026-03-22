@@ -7,6 +7,16 @@ module StringSet = Set.Make(String)
 let concat_mapi f lst =
   List.concat (List.mapi f lst)
 
+(* helper: check if expr is numeric-like *)
+let rec is_numeric_expr = function
+  | Float _ -> true
+  | Ident _ -> true   (* assume variables like b.mass etc. resolve to numbers *)
+  | BodyField (_, _) -> true
+  | Component (_, _) -> true
+  | Unary (_, e) -> is_numeric_expr e
+  | Binary (l, _, r) -> is_numeric_expr l && is_numeric_expr r
+  | _ -> false
+
 
 (* new defined types *)
 type severity = 
@@ -161,8 +171,26 @@ let check_force_lambdas prog =
   concat_mapi
     (fun i f ->
       match f.lambda with
-      (* 🟡 improved pattern *)
-      | Lambda (_, _, _) -> []
+      | Lambda (_, _, body) ->
+          (match body with
+          | Tuple (e1, e2) ->
+              if is_numeric_expr e1 && is_numeric_expr e2 then []
+              else
+                [
+                  gen_error
+                    (Printf.sprintf
+                       "Force #%d: lambda must return numeric vector components"
+                       (i + 1));
+                ]
+
+          | _ ->
+              [
+                gen_error
+                  (Printf.sprintf
+                     "Force #%d: lambda body must return a 2D tuple (fx, fy)"
+                     (i + 1));
+              ])
+
       | _ ->
           [
             gen_error
