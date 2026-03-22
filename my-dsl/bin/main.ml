@@ -12,5 +12,5 @@ let () =
 
 let () =
   match parse source_game with
-  | prog              -> Printer.print_program prog
+  | prog -> Printer.print_program prog
   | exception ParseError msg -> Printf.printf "ParseError: %s\n" msg
