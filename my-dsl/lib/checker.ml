@@ -17,6 +17,12 @@ let rec is_numeric_expr = function
   | Binary (l, _, r) -> is_numeric_expr l && is_numeric_expr r
   | _ -> false
 
+(* check if return type is tuple *)
+let rec returns_tuple = function
+  | Tuple _ -> true
+  | IfExpr (_, t, e) -> returns_tuple t && returns_tuple e
+  | _ -> false
+
 
 (* new defined types *)
 type severity = 
@@ -165,24 +171,8 @@ let check_force_lambdas prog =
     (fun i f ->
       match f.lambda with
       | Lambda (_, _, body) ->
-          (match body with
-          | Tuple (e1, e2) ->
-              if is_numeric_expr e1 && is_numeric_expr e2 then []
-              else
-                [
-                  gen_error
-                    (Printf.sprintf
-                       "Force #%d: lambda must return numeric vector components"
-                       (i + 1));
-                ]
-
-          | _ ->
-              [
-                gen_error
-                  (Printf.sprintf
-                     "Force #%d: lambda body must return a 2D tuple (fx, fy)"
-                     (i + 1));
-              ])
+        if returns_tuple body then []
+        else [ gen_error (Printf.sprintf "Force #%d: lambda body must return a 2D tuple (fx, fy)" (i+1)) ]
 
       | _ ->
           [
@@ -250,8 +240,8 @@ let check_run_block prog =
           | _ -> []
         in
 
-        let block_errs, _ = check_stmts env block in
-        let rest_errs, final_env = check_stmts env rest in
+        let block_errs, block_env = check_stmts env block in
+        let rest_errs, final_env = check_stmts block_env rest in
 
         (cond_errs @ type_warn @ block_errs @ rest_errs, final_env)
   in
@@ -262,14 +252,13 @@ let check_run_block prog =
 
 (* div-zero check *)
 let check_div_zero_in_expr expr =
-  let all = expr :: sub_exprs expr in
   List.filter_map
     (fun e ->
       match e with
       | Binary (_, Div, Float 0.0) ->
           Some (gen_error "Division by zero (literal 0.0) is not allowed")
       | _ -> None)
-    all
+    (sub_exprs expr)
 
 let check_all_div_zero prog =
   all_program_exprs prog
