@@ -79,9 +79,10 @@ let rec sub_exprs expr =
 
 
 (* expr reachable from statement *)
-let stmt_exprs = function
+let rec stmt_exprs = function
   | Assign (_, e) -> [e]
-  | If (cond, _) -> [cond]
+  | If (cond, blk) ->
+      cond :: List.concat_map stmt_exprs blk
 
 
 (* all expr in prog *)
@@ -104,18 +105,10 @@ let all_program_exprs prog =
   in
 
   let run_exprs r =
-    sub_exprs r.steps @ sub_exprs r.dt
-    @ List.concat_map
-        (fun s ->
-          match s with
-          | Assign (_, e) -> sub_exprs e
-          | If (c, blk) ->
-              sub_exprs c
-              @ List.concat_map
-                  (fun s2 ->
-                    List.concat_map sub_exprs (stmt_exprs s2))
-                  blk)
-        r.body
+  sub_exprs r.steps @ sub_exprs r.dt
+  @ List.concat_map
+      (fun s -> List.concat_map sub_exprs (stmt_exprs s))
+      r.body
   in
 
   global_exprs
