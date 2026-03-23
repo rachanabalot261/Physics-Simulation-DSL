@@ -393,19 +393,7 @@ let check_run_params prog =
         ]
   in
 
-  let dt_steps_err =
-    match (prog.run.dt, prog.run.steps) with
-    | Float d, Float s when d > s ->
-        [
-          gen_error
-            (Printf.sprintf
-               "run: 'dt' (%g) must not exceed 'steps' (%g) — simulation would never advance"
-               d s);
-        ]
-    | _ -> []
-  in
-
-  steps_err @ dt_err @ dt_steps_err
+  steps_err @ dt_err
 
 
 (* unused body *)
@@ -515,3 +503,28 @@ let p_result (errors, warnings) =
         (String.concat "\n" lines)
 
 
+(* let prog = {
+  window = { width = Float 800.0; height = Float 600.0 };
+  globals = [];
+  bodies = [
+    {
+    name = "ball";
+    body_type = Dynamic;
+    mass = Some (Float 1.0);
+    pos = Tuple (Float 0.0, Float 0.0);
+    vel = Some (Tuple (Float 1.0, Float 0.0));
+    shape = Circle (Float 5.0);
+  }
+  ];
+  forces = [
+  {
+    lambda = Lambda ("b", "t", Tuple(Float 1.0,Float 1.0));
+    (* targets = None *)
+    targets = Some ["ball"]
+  };
+  ];
+  run = { steps = Float 100.0; dt = Float 0.01; body = [] };
+}
+let () =
+  let result = analyse prog in
+  print_endline (p_result result) *)
