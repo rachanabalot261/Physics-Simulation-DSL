@@ -38,8 +38,8 @@ type expr =
   | Tuple of expr * expr
   | BodyField of expr * body_field
   | Component of expr * component
+  | IfExpr of expr * expr * expr
   | Lambda of string * string * expr
-  | Call of expr * expr list
 
 (* -------------------------------------------------- *)
 (* Shapes                                             *)
@@ -89,6 +89,7 @@ type run = { steps : expr; dt : expr; body : block }
 (* -------------------------------------------------- *)
 type program = {
   window : window;
+  globals : stmt list;
   bodies : body list;
   forces : force list;
   run : run;
