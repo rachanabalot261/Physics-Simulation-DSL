@@ -194,7 +194,6 @@ let check_run_block prog =
             ]
           else []
         in *)
-
         let rest_errs, final_env = check_stmts (name :: env) rest in
         (errs @ rest_errs, final_env)
     | If (cond, block) :: rest ->
