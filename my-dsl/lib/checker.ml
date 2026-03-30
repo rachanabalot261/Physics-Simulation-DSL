@@ -151,8 +151,27 @@ let check_force_lambdas prog =
                          "Force #%d: tuple components must be numeric" (i + 1));
                   ]
             | IfExpr (_, t, e) -> check_tuple_body t @ check_tuple_body e
+            | BodyField (_, Pos) | BodyField (_, Vel) ->
+                (* earth.pos / earth.vel — valid 2D vector return *)
+                []
+            | BodyField (_, Mass) ->
+                [
+                  gen_error
+                    (Printf.sprintf
+                       "Force #%d: lambda body must return a 2D tuple (fx, \
+                        fy), got a scalar field (mass)"
+                       (i + 1));
+                ]
+            | Component _ ->
+                [
+                  gen_error
+                    (Printf.sprintf
+                       "Force #%d: lambda body must return a 2D tuple (fx, \
+                        fy), got a scalar component"
+                       (i + 1));
+                ]
             | Float _ | Ident _ | Bool _ | Logical _ | Not _ | Unary _
-            | Binary _ | BodyField _ | Component _ | Lambda _ ->
+            | Binary _ | Lambda _ ->
                 [
                   gen_error
                     (Printf.sprintf
@@ -268,25 +287,60 @@ let check_shape_dims prog =
   List.concat_map
     (fun b ->
       match b.shape with
-      | Circle (Float r) when r <= 0.0 ->
-          [
-            gen_error
-              (Printf.sprintf
-                 "Body '%s': circle radius must be positive (got %g)" b.name r);
-          ]
-      | Rectangle (Float w, _) when w <= 0.0 ->
-          [
-            gen_error
-              (Printf.sprintf "Body '%s': box width must be positive (got %g)"
-                 b.name w);
-          ]
-      | Rectangle (_, Float h) when h <= 0.0 ->
-          [
-            gen_error
-              (Printf.sprintf "Body '%s': box height must be positive (got %g)"
-                 b.name h);
-          ]
-      | _ -> [])
+      | Circle e -> (
+          match e with
+          | Tuple _ ->
+              [
+                gen_error
+                  (Printf.sprintf
+                     "Body '%s': circle radius must be a scalar, not a tuple"
+                     b.name);
+              ]
+          | Float r when r <= 0.0 ->
+              [
+                gen_error
+                  (Printf.sprintf
+                     "Body '%s': circle radius must be positive (got %g)" b.name
+                     r);
+              ]
+          | _ -> [])
+      | Rectangle (w, h) ->
+          let w_errs =
+            match w with
+            | Tuple _ ->
+                [
+                  gen_error
+                    (Printf.sprintf
+                       "Body '%s': box width must be a scalar, not a tuple"
+                       b.name);
+                ]
+            | Float v when v <= 0.0 ->
+                [
+                  gen_error
+                    (Printf.sprintf
+                       "Body '%s': box width must be positive (got %g)" b.name v);
+                ]
+            | _ -> []
+          in
+          let h_errs =
+            match h with
+            | Tuple _ ->
+                [
+                  gen_error
+                    (Printf.sprintf
+                       "Body '%s': box height must be a scalar, not a tuple"
+                       b.name);
+                ]
+            | Float v when v <= 0.0 ->
+                [
+                  gen_error
+                    (Printf.sprintf
+                       "Body '%s': box height must be positive (got %g)" b.name
+                       v);
+                ]
+            | _ -> []
+          in
+          w_errs @ h_errs)
     prog.bodies
 
 (* mass checks *)
@@ -322,6 +376,73 @@ let check_body_mass prog =
                  b.name);
           ]
       | Static, None -> [])
+    prog.bodies
+
+(* check pos and vel are flat 2D float tuples *)
+let check_body_vectors prog =
+  List.concat_map
+    (fun b ->
+      let check_vec field expr =
+        match expr with
+        | Tuple (e1, e2) ->
+            let errs = [] in
+            let errs =
+              if is_numeric_expr e1 then errs
+              else
+                errs
+                @ [
+                    gen_error
+                      (Printf.sprintf
+                         "Body '%s': %s x-component must be numeric" b.name
+                         field);
+                  ]
+            in
+            let errs =
+              if is_numeric_expr e2 then errs
+              else
+                errs
+                @ [
+                    gen_error
+                      (Printf.sprintf
+                         "Body '%s': %s y-component must be numeric" b.name
+                         field);
+                  ]
+            in
+            (* reject nested tuples explicitly *)
+            let errs =
+              match e1 with
+              | Tuple _ ->
+                  errs
+                  @ [
+                      gen_error
+                        (Printf.sprintf
+                           "Body '%s': %s x-component must not be a tuple"
+                           b.name field);
+                    ]
+              | _ -> errs
+            in
+            let errs =
+              match e2 with
+              | Tuple _ ->
+                  errs
+                  @ [
+                      gen_error
+                        (Printf.sprintf
+                           "Body '%s': %s y-component must not be a tuple"
+                           b.name field);
+                    ]
+              | _ -> errs
+            in
+            errs
+        | _ ->
+            [
+              gen_error
+                (Printf.sprintf "Body '%s': %s must be a 2D tuple (x, y)" b.name
+                   field);
+            ]
+      in
+      check_vec "pos" b.pos
+      @ match b.vel with Some v -> check_vec "vel" v | None -> [])
     prog.bodies
 
 (* run param checks *)
@@ -417,6 +538,7 @@ let analyse prog =
       check_force_lambdas;
       check_shape_dims;
       check_body_mass;
+      check_body_vectors;
       check_run_params;
       check_run_block;
       check_all_div_zero;
@@ -445,29 +567,3 @@ let p_result (errors, warnings) =
       in
       Printf.sprintf "%d error(s), %d warning(s):\n%s" (List.length errors)
         (List.length warnings) (String.concat "\n" lines)
-
-(* let prog = {
-  window = { width = Float 800.0; height = Float 600.0 };
-  globals = [];
-  bodies = [
-    {
-    name = "ball";
-    body_type = Dynamic;
-    mass = Some (Float 1.0);
-    pos = Tuple (Float 0.0, Float 0.0);
-    vel = Some (Tuple (Float 1.0, Float 0.0));
-    shape = Circle (Float 5.0);
-  }
-  ];
-  forces = [
-  {
-    lambda = Lambda ("b", "t", Tuple(Float 1.0,Float 1.0));
-    (* targets = None *)
-    targets = Some ["ball"]
-  };
-  ];
-  run = { steps = Float 100.0; dt = Float 0.01; body = [] };
-}
-let () =
-  let result = analyse prog in
-  print_endline (p_result result) *)

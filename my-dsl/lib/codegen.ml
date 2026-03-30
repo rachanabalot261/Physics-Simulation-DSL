@@ -147,16 +147,16 @@ let emit_body (b : body) =
   let shape_lines =
     match b.shape with
     | Circle r ->
-    [
-    "\"shape\" : \"circle\",";
-    Printf.sprintf "\"radius\" : %s," (emit_expr r);
-    ]
+        [
+          "\"shape\" : \"circle\",";
+          Printf.sprintf "\"radius\" : %s," (emit_expr r);
+        ]
     | Rectangle (w, h) ->
-    [
-    "\"shape\" : \"rectangle\",";
-    Printf.sprintf "\"width\" : %s," (emit_expr w);
-    Printf.sprintf "\"height\" : %s," (emit_expr h);
-    ]
+        [
+          "\"shape\" : \"rectangle\",";
+          Printf.sprintf "\"width\" : %s," (emit_expr w);
+          Printf.sprintf "\"height\" : %s," (emit_expr h);
+        ]
   in
   let label =
     match b.body_type with Dynamic -> "dynamic" | Static -> "static"
@@ -250,13 +250,18 @@ let emit_simulation (r : run) (bodies : body list)
     dyn;
 
   emit "    # collisions";
-  emit ("    bodies = [" ^ String.concat ", " (List.map (fun b -> b.name) bodies) ^ "]");
+  emit
+    ("    bodies = ["
+    ^ String.concat ", " (List.map (fun b -> b.name) bodies)
+    ^ "]");
   emit "    for i in range(len(bodies)):";
   emit "        for j in range(i+1, len(bodies)):";
   emit "            b1 = bodies[i]";
   emit "            b2 = bodies[j]";
 
-  emit "            if b1[\"shape\"] == \"circle\" and b2[\"shape\"] == \"circle\":";
+  emit
+    "            if b1[\"shape\"] == \"circle\" and b2[\"shape\"] == \
+     \"circle\":";
   emit "                dx = b2[\"pos\"][0] - b1[\"pos\"][0]";
   emit "                dy = b2[\"pos\"][1] - b1[\"pos\"][1]";
   emit "                dist = (dx*dx + dy*dy) ** 0.5";
@@ -264,11 +269,16 @@ let emit_simulation (r : run) (bodies : body list)
   emit "                    normal = normalize([dx, dy])";
   emit "                    resolve_collision(b1, b2, normal)";
 
-  emit "            elif b1[\"shape\"] == \"rectangle\" and b2[\"shape\"] == \"rectangle\":";
+  emit
+    "            elif b1[\"shape\"] == \"rectangle\" and b2[\"shape\"] == \
+     \"rectangle\":";
   emit "                dx = b2[\"pos\"][0] - b1[\"pos\"][0]";
   emit "                dy = b2[\"pos\"][1] - b1[\"pos\"][1]";
-  emit "                overlap_x = (b1[\"width\"]/2 + b2[\"width\"]/2) - abs(dx)";
-  emit "                overlap_y = (b1[\"height\"]/2 + b2[\"height\"]/2) - abs(dy)";
+  emit
+    "                overlap_x = (b1[\"width\"]/2 + b2[\"width\"]/2) - abs(dx)";
+  emit
+    "                overlap_y = (b1[\"height\"]/2 + b2[\"height\"]/2) - \
+     abs(dy)";
   emit "                if overlap_x > 0 and overlap_y > 0:";
   emit "                    if overlap_x < overlap_y:";
   emit "                        normal = [1,0] if dx > 0 else [-1,0]";
@@ -279,7 +289,9 @@ let emit_simulation (r : run) (bodies : body list)
   emit "            else:";
   emit "                if b1[\"shape\"] == \"rectangle\":";
   emit "                    b1, b2 = b2, b1";
-  emit "                if b1[\"shape\"] == \"circle\" and b2[\"shape\"] == \"rectangle\":";
+  emit
+    "                if b1[\"shape\"] == \"circle\" and b2[\"shape\"] == \
+     \"rectangle\":";
   emit "                    cx, cy = b1[\"pos\"]";
   emit "                    rx, ry = b2[\"pos\"]";
   emit "                    hw = b2[\"width\"] / 2";
@@ -312,19 +324,22 @@ let emit_simulation (r : run) (bodies : body list)
         | Static -> "STATIC_COLOUR"
       in
       emit (Printf.sprintf "    if %s[\"shape\"] == \"circle\":" b.name);
-      emit (Printf.sprintf
-        "        pygame.draw.circle(screen, %s, (int(%s[\"pos\"][0]), HEIGHT - int(%s[\"pos\"][1])), int(%s[\"radius\"]))"
-        colour b.name b.name b.name);
+      emit
+        (Printf.sprintf
+           "        pygame.draw.circle(screen, %s, (int(%s[\"pos\"][0]), \
+            HEIGHT - int(%s[\"pos\"][1])), int(%s[\"radius\"]))"
+           colour b.name b.name b.name);
 
       emit (Printf.sprintf "    elif %s[\"shape\"] == \"rectangle\":" b.name);
-      emit (Printf.sprintf
-        "        rect = pygame.Rect(int(%s[\"pos\"][0] - %s[\"width\"] / 2), HEIGHT - int(%s[\"pos\"][1] + %s[\"height\"] / 2), int(%s[\"width\"]), int(%s[\"height\"]))"
-        b.name b.name b.name b.name b.name b.name);
+      emit
+        (Printf.sprintf
+           "        rect = pygame.Rect(int(%s[\"pos\"][0] - %s[\"width\"] / \
+            2), HEIGHT - int(%s[\"pos\"][1] + %s[\"height\"] / 2), \
+            int(%s[\"width\"]), int(%s[\"height\"]))"
+           b.name b.name b.name b.name b.name b.name);
 
-      emit (Printf.sprintf
-        "        pygame.draw.rect(screen, %s, rect)"
-        colour);
-    ) bodies;
+      emit (Printf.sprintf "        pygame.draw.rect(screen, %s, rect)" colour))
+    bodies;
   emit_blank ();
   emit "    pygame.display.flip()";
   emit "    clock.tick(int(1/dt))";
