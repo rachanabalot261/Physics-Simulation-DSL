@@ -91,24 +91,6 @@ let emit_header (w : window) =
   emit "def normalize(v):";
   emit "    l = length(v)";
   emit "    return [0,0] if l == 0 else [v[0]/l, v[1]/l]";
-  emit "";
-  emit "def resolve_collision(b1, b2, normal):";
-  emit "    v1 = b1[\"vel\"]";
-  emit "    v2 = b2[\"vel\"]";
-  emit "    rv = [v1[0]-v2[0], v1[1]-v2[1]]";
-  emit "    vel_along_normal = dot(rv, normal)";
-  emit "    if vel_along_normal > 0:";
-  emit "        return";
-  emit "    inv_m1 = 0 if b1[\"type\"] == \"static\" else 1 / b1[\"mass\"]";
-  emit "    inv_m2 = 0 if b2[\"type\"] == \"static\" else 1 / b2[\"mass\"]";
-  emit "    j = -vel_along_normal / (inv_m1 + inv_m2)";
-  emit "    impulse = [j * normal[0], j * normal[1]]";
-  emit "    if b1[\"type\"] == \"dynamic\":";
-  emit "        b1[\"vel\"][0] += impulse[0] * inv_m1";
-  emit "        b1[\"vel\"][1] += impulse[1] * inv_m1";
-  emit "    if b2[\"type\"] == \"dynamic\":";
-  emit "        b2[\"vel\"][0] -= impulse[0] * inv_m2";
-  emit "        b2[\"vel\"][1] -= impulse[1] * inv_m2";
   emit_blank ()
 
 (* -------------------------------------------------- *)
@@ -249,61 +231,157 @@ let emit_simulation (r : run) (bodies : body list)
            b.name))
     dyn;
 
-  emit "    # collisions";
+  emit "    # collision detection and elastic response";
   emit
-    ("    bodies = ["
+    ("    _bodies = ["
     ^ String.concat ", " (List.map (fun b -> b.name) bodies)
     ^ "]");
-  emit "    for i in range(len(bodies)):";
-  emit "        for j in range(i+1, len(bodies)):";
-  emit "            b1 = bodies[i]";
-  emit "            b2 = bodies[j]";
-
+  emit "    for _i in range(len(_bodies)):";
+  emit "        for _j in range(_i+1, len(_bodies)):";
+  emit "            _b1 = _bodies[_i]";
+  emit "            _b2 = _bodies[_j]";
   emit
-    "            if b1[\"shape\"] == \"circle\" and b2[\"shape\"] == \
+    "            if _b1[\"type\"] == \"static\" and _b2[\"type\"] == \
+     \"static\":";
+  emit "                continue";
+  emit_blank ();
+
+  (* ---- circle-circle ---- *)
+  emit
+    "            if _b1[\"shape\"] == \"circle\" and _b2[\"shape\"] == \
      \"circle\":";
-  emit "                dx = b2[\"pos\"][0] - b1[\"pos\"][0]";
-  emit "                dy = b2[\"pos\"][1] - b1[\"pos\"][1]";
-  emit "                dist = (dx*dx + dy*dy) ** 0.5";
-  emit "                if dist < b1[\"radius\"] + b2[\"radius\"]:";
-  emit "                    normal = normalize([dx, dy])";
-  emit "                    resolve_collision(b1, b2, normal)";
-
+  emit "                _dx = _b2[\"pos\"][0] - _b1[\"pos\"][0]";
+  emit "                _dy = _b2[\"pos\"][1] - _b1[\"pos\"][1]";
+  emit "                _dist = (_dx*_dx + _dy*_dy) ** 0.5";
+  emit "                _min_d = _b1[\"radius\"] + _b2[\"radius\"]";
+  emit "                if 0 < _dist < _min_d:";
+  emit "                    _nx, _ny = _dx / _dist, _dy / _dist";
+  emit "                    _v1n = _b1[\"vel\"][0]*_nx + _b1[\"vel\"][1]*_ny";
+  emit "                    _v2n = _b2[\"vel\"][0]*_nx + _b2[\"vel\"][1]*_ny";
+  emit "                    if _v1n - _v2n > 0:";
+  emit "                        _overlap = _min_d - _dist";
   emit
-    "            elif b1[\"shape\"] == \"rectangle\" and b2[\"shape\"] == \
+    "                        if _b1[\"type\"] == \"dynamic\" and _b2[\"type\"] \
+     == \"dynamic\":";
+  emit "                            _b1[\"pos\"][0] -= _nx * _overlap * 0.5";
+  emit "                            _b1[\"pos\"][1] -= _ny * _overlap * 0.5";
+  emit "                            _b2[\"pos\"][0] += _nx * _overlap * 0.5";
+  emit "                            _b2[\"pos\"][1] += _ny * _overlap * 0.5";
+  emit "                        elif _b1[\"type\"] == \"dynamic\":";
+  emit "                            _b1[\"pos\"][0] -= _nx * _overlap";
+  emit "                            _b1[\"pos\"][1] -= _ny * _overlap";
+  emit "                        else:";
+  emit "                            _b2[\"pos\"][0] += _nx * _overlap";
+  emit "                            _b2[\"pos\"][1] += _ny * _overlap";
+  emit
+    "                        _m1 = _b1[\"mass\"] if _b1[\"type\"] == \
+     \"dynamic\" else 1e12";
+  emit
+    "                        _m2 = _b2[\"mass\"] if _b2[\"type\"] == \
+     \"dynamic\" else 1e12";
+  emit
+    "                        _nv1 = (_v1n*(_m1-_m2) + 2*_m2*_v2n) / (_m1+_m2)";
+  emit
+    "                        _nv2 = (_v2n*(_m2-_m1) + 2*_m1*_v1n) / (_m1+_m2)";
+  emit "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx";
+  emit "                        _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
+  emit "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx";
+  emit "                        _b2[\"vel\"][1] += (_nv2 - _v2n) * _ny";
+
+  (* ---- rect-rect ---- *)
+  emit
+    "            elif _b1[\"shape\"] == \"rectangle\" and _b2[\"shape\"] == \
      \"rectangle\":";
-  emit "                dx = b2[\"pos\"][0] - b1[\"pos\"][0]";
-  emit "                dy = b2[\"pos\"][1] - b1[\"pos\"][1]";
+  emit "                _dx = _b2[\"pos\"][0] - _b1[\"pos\"][0]";
+  emit "                _dy = _b2[\"pos\"][1] - _b1[\"pos\"][1]";
+  emit "                _ox = (_b1[\"width\"] + _b2[\"width\"]) / 2 - abs(_dx)";
   emit
-    "                overlap_x = (b1[\"width\"]/2 + b2[\"width\"]/2) - abs(dx)";
+    "                _oy = (_b1[\"height\"] + _b2[\"height\"]) / 2 - abs(_dy)";
+  emit "                if _ox > 0 and _oy > 0:";
   emit
-    "                overlap_y = (b1[\"height\"]/2 + b2[\"height\"]/2) - \
-     abs(dy)";
-  emit "                if overlap_x > 0 and overlap_y > 0:";
-  emit "                    if overlap_x < overlap_y:";
-  emit "                        normal = [1,0] if dx > 0 else [-1,0]";
-  emit "                    else:";
-  emit "                        normal = [0,1] if dy > 0 else [0,-1]";
-  emit "                    resolve_collision(b1, b2, normal)";
+    "                    _nx, _ny = (1.0 if _dx > 0 else -1.0, 0.0) if _ox < \
+     _oy else (0.0, 1.0 if _dy > 0 else -1.0)";
+  emit "                    _overlap = _ox if _ox < _oy else _oy";
+  emit "                    _v1n = _b1[\"vel\"][0]*_nx + _b1[\"vel\"][1]*_ny";
+  emit "                    _v2n = _b2[\"vel\"][0]*_nx + _b2[\"vel\"][1]*_ny";
+  emit "                    if _v1n - _v2n > 0:";
+  emit
+    "                        if _b1[\"type\"] == \"dynamic\" and _b2[\"type\"] \
+     == \"dynamic\":";
+  emit "                            _b1[\"pos\"][0] -= _nx * _overlap * 0.5";
+  emit "                            _b1[\"pos\"][1] -= _ny * _overlap * 0.5";
+  emit "                            _b2[\"pos\"][0] += _nx * _overlap * 0.5";
+  emit "                            _b2[\"pos\"][1] += _ny * _overlap * 0.5";
+  emit "                        elif _b1[\"type\"] == \"dynamic\":";
+  emit "                            _b1[\"pos\"][0] -= _nx * _overlap";
+  emit "                            _b1[\"pos\"][1] -= _ny * _overlap";
+  emit "                        else:";
+  emit "                            _b2[\"pos\"][0] += _nx * _overlap";
+  emit "                            _b2[\"pos\"][1] += _ny * _overlap";
+  emit
+    "                        _m1, _m2 = (_b1[\"mass\"] if _b1[\"type\"] == \
+     \"dynamic\" else 1e12, _b2[\"mass\"] if _b2[\"type\"] == \"dynamic\" else \
+     1e12)";
+  emit
+    "                        _nv1 = (_v1n*(_m1-_m2) + 2*_m2*_v2n) / (_m1+_m2)";
+  emit
+    "                        _nv2 = (_v2n*(_m2-_m1) + 2*_m1*_v1n) / (_m1+_m2)";
+  emit "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx";
+  emit "                        _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
+  emit "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx";
+  emit "                        _b2[\"vel\"][1] += (_nv2 - _v2n) * _ny";
 
+  (* ---- circle-rect ---- *)
   emit "            else:";
-  emit "                if b1[\"shape\"] == \"rectangle\":";
-  emit "                    b1, b2 = b2, b1";
+  emit "                if _b1[\"shape\"] == \"rectangle\": _b1, _b2 = _b2, _b1";
   emit
-    "                if b1[\"shape\"] == \"circle\" and b2[\"shape\"] == \
-     \"rectangle\":";
-  emit "                    cx, cy = b1[\"pos\"]";
-  emit "                    rx, ry = b2[\"pos\"]";
-  emit "                    hw = b2[\"width\"] / 2";
-  emit "                    hh = b2[\"height\"] / 2";
-  emit "                    closest_x = max(rx - hw, min(cx, rx + hw))";
-  emit "                    closest_y = max(ry - hh, min(cy, ry + hh))";
-  emit "                    dx = cx - closest_x";
-  emit "                    dy = cy - closest_y";
-  emit "                    if dx*dx + dy*dy < b1[\"radius\"]**2:";
-  emit "                        normal = normalize([dx, dy])";
-  emit "                        resolve_collision(b1, b2, normal)";
-
+    "                _clx = max(_b2[\"pos\"][0]-_b2[\"width\"]/2, \
+     min(_b1[\"pos\"][0], _b2[\"pos\"][0]+_b2[\"width\"]/2))";
+  emit
+    "                _cly = max(_b2[\"pos\"][1]-_b2[\"height\"]/2, \
+     min(_b1[\"pos\"][1], _b2[\"pos\"][1]+_b2[\"height\"]/2))";
+  emit
+    "                _dx, _dy = _b1[\"pos\"][0] - _clx, _b1[\"pos\"][1] - _cly";
+  emit "                _dist = (_dx*_dx + _dy*_dy)**0.5";
+  emit "                if 0 < _dist < _b1[\"radius\"]:";
+  emit "                    _nx, _ny = _dx / _dist, _dy / _dist";
+  emit "                    _v1n = _b1[\"vel\"][0]*_nx + _b1[\"vel\"][1]*_ny";
+  emit
+    "                    _v2n = (_b2[\"vel\"][0]*_nx + _b2[\"vel\"][1]*_ny) if \
+     _b2[\"type\"] == \"dynamic\" else 0.0";
+  emit "                    if _v1n - _v2n < 0:";
+  emit "                        _overlap = _b1[\"radius\"] - _dist";
+  emit
+    "                        if _b1[\"type\"] == \"dynamic\" and _b2[\"type\"] \
+     == \"dynamic\":";
+  emit
+    "                            _b1[\"pos\"][0] += _nx * _overlap * 0.5; \
+     _b1[\"pos\"][1] += _ny * _overlap * 0.5";
+  emit
+    "                            _b2[\"pos\"][0] -= _nx * _overlap * 0.5; \
+     _b2[\"pos\"][1] -= _ny * _overlap * 0.5";
+  emit "                        elif _b1[\"type\"] == \"dynamic\":";
+  emit
+    "                            _b1[\"pos\"][0] += _nx * _overlap; \
+     _b1[\"pos\"][1] += _ny * _overlap";
+  emit "                        else:";
+  emit
+    "                            _b2[\"pos\"][0] -= _nx * _overlap; \
+     _b2[\"pos\"][1] -= _ny * _overlap";
+  emit
+    "                        _m1, _m2 = (_b1[\"mass\"] if _b1[\"type\"] == \
+     \"dynamic\" else 1e12, _b2[\"mass\"] if _b2[\"type\"] == \"dynamic\" else \
+     1e12)";
+  emit
+    "                        _nv1 = (_v1n*(_m1-_m2) + 2*_m2*_v2n) / (_m1+_m2)";
+  emit
+    "                        _nv2 = (_v2n*(_m2-_m1) + 2*_m1*_v1n) / (_m1+_m2)";
+  emit
+    "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx; \
+     _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
+  emit
+    "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx; \
+     _b2[\"vel\"][1] += (_nv2 - _v2n) * _ny";
   emit_blank ();
 
   (* run block statements *)
