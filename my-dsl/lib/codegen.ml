@@ -83,6 +83,32 @@ let emit_header (w : window) =
   emit "BG_COLOUR      = (40,  40,  45)";
   emit "DYNAMIC_COLOUR = (100, 180, 255)";
   emit "STATIC_COLOUR  = (200, 200, 200)";
+  emit_blank ();
+  emit "# ---- collision helpers ----";
+  emit "def dot(a, b): return a[0]*b[0] + a[1]*b[1]";
+  emit "def sub(a, b): return [a[0]-b[0], a[1]-b[1]]";
+  emit "def length(v): return (v[0]**2 + v[1]**2) ** 0.5";
+  emit "def normalize(v):";
+  emit "    l = length(v)";
+  emit "    return [0,0] if l == 0 else [v[0]/l, v[1]/l]";
+  emit "";
+  emit "def resolve_collision(b1, b2, normal):";
+  emit "    v1 = b1[\"vel\"]";
+  emit "    v2 = b2[\"vel\"]";
+  emit "    rv = [v1[0]-v2[0], v1[1]-v2[1]]";
+  emit "    vel_along_normal = dot(rv, normal)";
+  emit "    if vel_along_normal > 0:";
+  emit "        return";
+  emit "    inv_m1 = 0 if b1[\"type\"] == \"static\" else 1 / b1[\"mass\"]";
+  emit "    inv_m2 = 0 if b2[\"type\"] == \"static\" else 1 / b2[\"mass\"]";
+  emit "    j = -vel_along_normal / (inv_m1 + inv_m2)";
+  emit "    impulse = [j * normal[0], j * normal[1]]";
+  emit "    if b1[\"type\"] == \"dynamic\":";
+  emit "        b1[\"vel\"][0] += impulse[0] * inv_m1";
+  emit "        b1[\"vel\"][1] += impulse[1] * inv_m1";
+  emit "    if b2[\"type\"] == \"dynamic\":";
+  emit "        b2[\"vel\"][0] -= impulse[0] * inv_m2";
+  emit "        b2[\"vel\"][1] -= impulse[1] * inv_m2";
   emit_blank ()
 
 (* -------------------------------------------------- *)
@@ -118,8 +144,19 @@ let emit_body (b : body) =
   let type_str =
     match b.body_type with Dynamic -> "\"dynamic\"" | Static -> "\"static\""
   in
-  let radius_str =
-    match b.shape with Circle r -> emit_expr r | Rectangle _ -> "0.0"
+  let shape_lines =
+    match b.shape with
+    | Circle r ->
+    [
+    "\"shape\" : \"circle\",";
+    Printf.sprintf "\"radius\" : %s," (emit_expr r);
+    ]
+    | Rectangle (w, h) ->
+    [
+    "\"shape\" : \"rectangle\",";
+    Printf.sprintf "\"width\" : %s," (emit_expr w);
+    Printf.sprintf "\"height\" : %s," (emit_expr h);
+    ]
   in
   let label =
     match b.body_type with Dynamic -> "dynamic" | Static -> "static"
@@ -130,7 +167,7 @@ let emit_body (b : body) =
   emit (Printf.sprintf "    \"pos\"    : %s," pos_str);
   emit (Printf.sprintf "    \"vel\"    : %s," vel_str);
   emit (Printf.sprintf "    \"type\"   : %s," type_str);
-  emit (Printf.sprintf "    \"radius\" : %s," radius_str);
+  List.iter (fun line -> emit ("    " ^ line)) shape_lines;
   emit "}";
   emit_blank ()
 
@@ -189,7 +226,7 @@ let emit_simulation (r : run) (bodies : body list)
       List.iter
         (fun bname ->
           emit (Printf.sprintf "    fx, fy = %s(%s, time)" fname bname);
-          emit (Printf.sprintf "    if %s[\"mass\"] > 0:" bname);
+          emit (Printf.sprintf "    if %s[\"type\"] == \"dynamic\":" bname);
           emit
             (Printf.sprintf "        %s[\"vel\"][0] += (fx / %s[\"mass\"]) * dt"
                bname bname);
@@ -211,6 +248,50 @@ let emit_simulation (r : run) (bodies : body list)
         (Printf.sprintf "    %s[\"pos\"][1] += %s[\"vel\"][1] * dt" b.name
            b.name))
     dyn;
+
+  emit "    # collisions";
+  emit ("    bodies = [" ^ String.concat ", " (List.map (fun b -> b.name) bodies) ^ "]");
+  emit "    for i in range(len(bodies)):";
+  emit "        for j in range(i+1, len(bodies)):";
+  emit "            b1 = bodies[i]";
+  emit "            b2 = bodies[j]";
+
+  emit "            if b1[\"shape\"] == \"circle\" and b2[\"shape\"] == \"circle\":";
+  emit "                dx = b2[\"pos\"][0] - b1[\"pos\"][0]";
+  emit "                dy = b2[\"pos\"][1] - b1[\"pos\"][1]";
+  emit "                dist = (dx*dx + dy*dy) ** 0.5";
+  emit "                if dist < b1[\"radius\"] + b2[\"radius\"]:";
+  emit "                    normal = normalize([dx, dy])";
+  emit "                    resolve_collision(b1, b2, normal)";
+
+  emit "            elif b1[\"shape\"] == \"rectangle\" and b2[\"shape\"] == \"rectangle\":";
+  emit "                dx = b2[\"pos\"][0] - b1[\"pos\"][0]";
+  emit "                dy = b2[\"pos\"][1] - b1[\"pos\"][1]";
+  emit "                overlap_x = (b1[\"width\"]/2 + b2[\"width\"]/2) - abs(dx)";
+  emit "                overlap_y = (b1[\"height\"]/2 + b2[\"height\"]/2) - abs(dy)";
+  emit "                if overlap_x > 0 and overlap_y > 0:";
+  emit "                    if overlap_x < overlap_y:";
+  emit "                        normal = [1,0] if dx > 0 else [-1,0]";
+  emit "                    else:";
+  emit "                        normal = [0,1] if dy > 0 else [0,-1]";
+  emit "                    resolve_collision(b1, b2, normal)";
+
+  emit "            else:";
+  emit "                if b1[\"shape\"] == \"rectangle\":";
+  emit "                    b1, b2 = b2, b1";
+  emit "                if b1[\"shape\"] == \"circle\" and b2[\"shape\"] == \"rectangle\":";
+  emit "                    cx, cy = b1[\"pos\"]";
+  emit "                    rx, ry = b2[\"pos\"]";
+  emit "                    hw = b2[\"width\"] / 2";
+  emit "                    hh = b2[\"height\"] / 2";
+  emit "                    closest_x = max(rx - hw, min(cx, rx + hw))";
+  emit "                    closest_y = max(ry - hh, min(cy, ry + hh))";
+  emit "                    dx = cx - closest_x";
+  emit "                    dy = cy - closest_y";
+  emit "                    if dx*dx + dy*dy < b1[\"radius\"]**2:";
+  emit "                        normal = normalize([dx, dy])";
+  emit "                        resolve_collision(b1, b2, normal)";
+
   emit_blank ();
 
   (* run block statements *)
@@ -230,15 +311,23 @@ let emit_simulation (r : run) (bodies : body list)
         | Dynamic -> "DYNAMIC_COLOUR"
         | Static -> "STATIC_COLOUR"
       in
-      emit
-        (Printf.sprintf
-           "    pygame.draw.circle(screen, %s, (int(%s[\"pos\"][0]), HEIGHT - \
-            int(%s[\"pos\"][1])), int(%s[\"radius\"]))"
-           colour b.name b.name b.name))
-    bodies;
+      emit (Printf.sprintf "    if %s[\"shape\"] == \"circle\":" b.name);
+      emit (Printf.sprintf
+        "        pygame.draw.circle(screen, %s, (int(%s[\"pos\"][0]), HEIGHT - int(%s[\"pos\"][1])), int(%s[\"radius\"]))"
+        colour b.name b.name b.name);
+
+      emit (Printf.sprintf "    elif %s[\"shape\"] == \"rectangle\":" b.name);
+      emit (Printf.sprintf
+        "        rect = pygame.Rect(int(%s[\"pos\"][0] - %s[\"width\"] / 2), HEIGHT - int(%s[\"pos\"][1] + %s[\"height\"] / 2), int(%s[\"width\"]), int(%s[\"height\"]))"
+        b.name b.name b.name b.name b.name b.name);
+
+      emit (Printf.sprintf
+        "        pygame.draw.rect(screen, %s, rect)"
+        colour);
+    ) bodies;
   emit_blank ();
   emit "    pygame.display.flip()";
-  emit "    clock.tick(60)";
+  emit "    clock.tick(int(1/dt))";
   emit_blank ();
 
   (* keep window open after simulation ends *)

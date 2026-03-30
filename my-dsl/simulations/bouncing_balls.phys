@@ -1,20 +1,4 @@
-    200 300
-    body earth {
-        mass = 5.97e24
-        pos = (0, 0)
-        vel = (0, 0)
-        shape = circle(2)
-    }
-
-    force {
-        (earth) {
-            if time > 0 then (time,time) else (earth.pos.x,earth.pos.y)
-        }
-        targets=(earth)
-    }
-    
-    run {
-        steps = 1000
-        dt = 0.01
-    }
-    if(2>1) {x=1}
+800 600
+body ball1{mass=1 pos=(100,100) vel=(80,0) shape=circle(20)}
+body ball2{mass =1 pos=(700,100) vel=(-80,0) shape=circle(30)}
+run{steps=10000 dt=0.01}
