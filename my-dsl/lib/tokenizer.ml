@@ -85,9 +85,14 @@ let rec tokenize chars =
   | '.' :: t -> { kind = DOT; text = "."; lit_val = "" } :: tokenize t
   (* numbers *)
   | c :: t when is_digit c ->
-      let rec read_num acc = function
-        | d :: rest when is_digit d || is_alpha d || d = '_' || d = '.' ->
-            read_num (d :: acc) rest
+      let rec read_num acc chars =
+        match chars with
+        | d :: rest when is_digit d || d = '.' -> read_num (d :: acc) rest
+        | ('e' | 'E') :: ('+' | '-') :: d :: rest when is_digit d ->
+            let sign = List.nth chars 1 in
+            read_num (d :: sign :: 'e' :: acc) rest
+        | ('e' | 'E') :: d :: rest when is_digit d ->
+            read_num (d :: 'e' :: acc) rest
         | rest -> (string_of_chars (List.rev acc), rest)
       in
       let n_str, rest = read_num [ c ] t in

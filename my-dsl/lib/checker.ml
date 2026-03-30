@@ -468,7 +468,7 @@ let check_run_params prog =
   steps_err @ dt_err
 
 (* unused body *)
-let check_unused_bodies prog =
+(* let check_unused_bodies prog =
   let targeted =
     List.concat_map
       (fun f -> match f.targets with None -> [] | Some ts -> ts)
@@ -509,7 +509,7 @@ let check_unused_bodies prog =
                 "Body '%s' is declared but never referenced in any force or \
                  run block"
                 b.name)))
-    prog.bodies
+    prog.bodies *)
 
 (* no bodies *)
 let check_empty_program prog =
@@ -542,7 +542,7 @@ let analyse prog =
       check_run_params;
       check_run_block;
       check_all_div_zero;
-      check_unused_bodies;
+      (* check_unused_bodies; *)
     ]
   in
 
