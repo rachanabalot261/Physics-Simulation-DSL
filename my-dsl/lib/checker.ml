@@ -140,22 +140,36 @@ let check_force_lambdas prog =
     (fun i f ->
       match f.lambda with
       | Lambda (_, _, body) ->
-          (match body with
-          | Tuple (e1, e2) ->
-              let errs = [] in
-              let errs =
-                if is_numeric_expr e1 then errs
-                else errs @ [gen_error (Printf.sprintf "Force #%d: lambda tuple first component must be float" (i + 1))]
-              in
-              let errs =
-                if is_numeric_expr e2 then errs
-                else errs @ [gen_error (Printf.sprintf "Force #%d: lambda tuple second component must be float" (i + 1))]
-              in
-              errs
-          | _ ->
-              [gen_error (Printf.sprintf "Force #%d: lambda body must return a 2D float tuple (fx, fy)" (i + 1))])
-      | _ ->
-          [gen_error (Printf.sprintf "Force #%d: 'lambda' field is not a valid lambda expression" (i + 1))])
+          let rec check_tuple_body expr =
+            match expr with
+            | Tuple (e1, e2) ->
+                if is_numeric_expr e1 && is_numeric_expr e2 then []
+                else
+                  [
+                    gen_error
+                      (Printf.sprintf
+                         "Force #%d: tuple components must be numeric" (i + 1));
+                  ]
+            | IfExpr (_, t, e) -> check_tuple_body t @ check_tuple_body e
+            | Float _ | Ident _ | Bool _ | Logical _ | Not _ | Unary _
+            | Binary _ | BodyField _ | Component _ | Lambda _ ->
+                [
+                  gen_error
+                    (Printf.sprintf
+                       "Force #%d: lambda body must return a 2D float tuple \
+                        (fx, fy)"
+                       (i + 1));
+                ]
+          in
+          check_tuple_body body
+      | Float _ | Ident _ | Bool _ | Logical _ | Not _ | Unary _ | Binary _
+      | Tuple _ | BodyField _ | Component _ | IfExpr _ ->
+          [
+            gen_error
+              (Printf.sprintf
+                 "Force #%d: 'lambda' field is not a valid lambda expression"
+                 (i + 1));
+          ])
     prog.forces
 
 (* run block *)

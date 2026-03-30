@@ -53,7 +53,7 @@ while running and step < steps:
 
     # run block statements
     if (2 > 1):
-        x = earth["mass"][0]
+        x = 1
 
     # draw
     screen.fill(BG_COLOUR)
