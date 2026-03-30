@@ -36,4 +36,4 @@ perf.data
 perf.data.old
 profile.json.gz
 
-my-dsl/generated/
+generated/
