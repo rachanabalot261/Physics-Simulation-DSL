@@ -183,7 +183,7 @@ let check_run_block prog =
     | Assign (name, expr) :: rest ->
         let errs = check_expr env expr in
 
-        let reuse_warn =
+        (* let reuse_warn =
           if not (is_known env name) then
             [
               gen_warn
@@ -193,10 +193,10 @@ let check_run_block prog =
                    name);
             ]
           else []
-        in
+        in *)
 
         let rest_errs, final_env = check_stmts (name :: env) rest in
-        (errs @ reuse_warn @ rest_errs, final_env)
+        (errs @ rest_errs, final_env)
     | If (cond, block) :: rest ->
         let cond_errs = check_expr env cond in
 
