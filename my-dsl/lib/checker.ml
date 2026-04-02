@@ -11,7 +11,11 @@ let rec is_numeric_expr = function
   | BodyField (_, _) -> true
   | Component (_, _) -> true
   | Unary (_, e) -> is_numeric_expr e
-  | Binary (l, _, r) -> is_numeric_expr l && is_numeric_expr r
+  | Binary (l, op, r) ->
+      let is_math =
+        match op with Add | Sub | Mul | Div -> true | _ -> false
+      in
+      is_math && is_numeric_expr l && is_numeric_expr r
   | _ -> false
 
 (* check if return type is tuple *)
@@ -94,6 +98,40 @@ let all_program_exprs prog =
   @ List.concat_map force_exprs prog.forces
   @ run_exprs prog.run
 
+let check_expr_in_env env expr context_name =
+  let built_ins = [ "time" ] in
+  (* We don't have access to body names here easily, 
+     so we pass them in through the 'env' *)
+  free_idents [] expr |> List.sort_uniq compare
+  |> List.filter_map (fun id ->
+      if List.mem id env || List.mem id built_ins then None
+      else
+        Some
+          (gen_error
+             (Printf.sprintf "%s: identifier '%s' used before declaration"
+                context_name id)))
+
+let check_globals prog =
+  let bodies = body_names prog in
+  let rec loop env stmts =
+    match stmts with
+    | [] -> []
+    | Assign (name, e) :: rest ->
+        let errs = check_expr_in_env (env @ bodies) e "global block" in
+        errs @ loop (name :: env) rest
+    | If _ :: rest -> loop env rest
+  in
+  loop [] prog.globals
+
+let get_global_scope prog =
+  let bodies = body_names prog in
+  let globals =
+    List.filter_map
+      (function Assign (n, _) -> Some n | _ -> None)
+      prog.globals
+  in
+  bodies @ globals @ [ "time" ]
+
 (* duplicate body names *)
 let check_duplicate_bodies prog =
   let seen = Hashtbl.create (List.length prog.bodies) in
@@ -136,59 +174,30 @@ let check_force_targets prog =
 
 (* check force lambda *)
 let check_force_lambdas prog =
+  let g_scope = get_global_scope prog in
   concat_mapi
     (fun i f ->
       match f.lambda with
-      | Lambda (_, _, body) ->
-          let rec check_tuple_body expr =
-            match expr with
-            | Tuple (e1, e2) ->
-                if is_numeric_expr e1 && is_numeric_expr e2 then []
-                else
-                  [
-                    gen_error
-                      (Printf.sprintf
-                         "Force #%d: tuple components must be numeric" (i + 1));
-                  ]
-            | IfExpr (_, t, e) -> check_tuple_body t @ check_tuple_body e
-            | BodyField (_, Pos) | BodyField (_, Vel) ->
-                (* earth.pos / earth.vel — valid 2D vector return *)
-                []
-            | BodyField (_, Mass) ->
-                [
-                  gen_error
-                    (Printf.sprintf
-                       "Force #%d: lambda body must return a 2D tuple (fx, \
-                        fy), got a scalar field (mass)"
-                       (i + 1));
-                ]
-            | Component _ ->
-                [
-                  gen_error
-                    (Printf.sprintf
-                       "Force #%d: lambda body must return a 2D tuple (fx, \
-                        fy), got a scalar component"
-                       (i + 1));
-                ]
-            | Float _ | Ident _ | Bool _ | Logical _ | Not _ | Unary _
-            | Binary _ | Lambda _ ->
-                [
-                  gen_error
-                    (Printf.sprintf
-                       "Force #%d: lambda body must return a 2D float tuple \
-                        (fx, fy)"
-                       (i + 1));
-                ]
+      | Lambda (p1, p2, body_expr) ->
+          (* 1. Check for undefined variables using (Params + Globals) *)
+          let scope = p1 :: p2 :: g_scope in
+          let undef_errs =
+            check_expr_in_env scope body_expr
+              (Printf.sprintf "Force #%d" (i + 1))
           in
-          check_tuple_body body
-      | Float _ | Ident _ | Bool _ | Logical _ | Not _ | Unary _ | Binary _
-      | Tuple _ | BodyField _ | Component _ | IfExpr _ ->
-          [
-            gen_error
-              (Printf.sprintf
-                 "Force #%d: 'lambda' field is not a valid lambda expression"
-                 (i + 1));
-          ])
+
+          (* 2. Existing structure check (Tuple check) *)
+          let type_errs =
+            if returns_tuple body_expr then []
+            else
+              [
+                gen_error
+                  (Printf.sprintf "Force #%d: must return a 2D vector (tuple)"
+                     (i + 1));
+              ]
+          in
+          undef_errs @ type_errs
+      | _ -> [ gen_error (Printf.sprintf "Force #%d: expected lambda" (i + 1)) ])
     prog.forces
 
 (* run block *)
@@ -250,7 +259,12 @@ let check_run_block prog =
         (cond_errs @ type_warn @ block_errs @ rest_errs, final_env)
   in
 
-  let errs, _ = check_stmts [] prog.run.body in
+  let global_names =
+    List.filter_map
+      (function Assign (n, _) -> Some n | _ -> None)
+      prog.globals
+  in
+  let errs, _ = check_stmts global_names prog.run.body in
   errs
 
 (* div-zero check *)
@@ -286,61 +300,42 @@ let check_window prog =
 let check_shape_dims prog =
   List.concat_map
     (fun b ->
-      match b.shape with
-      | Circle e -> (
+      let check_dim name e =
+        if not (is_numeric_expr e) then
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': %s must be numeric" b.name name);
+          ]
+        else
           match e with
-          | Tuple _ ->
+          | Float v when v <= 0.0 ->
               [
                 gen_error
-                  (Printf.sprintf
-                     "Body '%s': circle radius must be a scalar, not a tuple"
-                     b.name);
+                  (Printf.sprintf "Body '%s': %s must be positive" b.name name);
               ]
-          | Float r when r <= 0.0 ->
-              [
-                gen_error
-                  (Printf.sprintf
-                     "Body '%s': circle radius must be positive (got %g)" b.name
-                     r);
-              ]
-          | _ -> [])
-      | Rectangle (w, h) ->
-          let w_errs =
-            match w with
-            | Tuple _ ->
-                [
-                  gen_error
-                    (Printf.sprintf
-                       "Body '%s': box width must be a scalar, not a tuple"
-                       b.name);
-                ]
-            | Float v when v <= 0.0 ->
-                [
-                  gen_error
-                    (Printf.sprintf
-                       "Body '%s': box width must be positive (got %g)" b.name v);
-                ]
-            | _ -> []
-          in
-          let h_errs =
-            match h with
-            | Tuple _ ->
-                [
-                  gen_error
-                    (Printf.sprintf
-                       "Body '%s': box height must be a scalar, not a tuple"
-                       b.name);
-                ]
-            | Float v when v <= 0.0 ->
-                [
-                  gen_error
-                    (Printf.sprintf
-                       "Body '%s': box height must be positive (got %g)" b.name
-                       v);
-                ]
-            | _ -> []
-          in
-          w_errs @ h_errs)
+          | _ -> []
+      in
+      match b.shape with
+      | Circle r -> check_dim "radius" r
+      | Rectangle (w, h) -> check_dim "width" w @ check_dim "height" h)
+    prog.bodies
+
+let check_body_scopes prog =
+  let g_scope = get_global_scope prog in
+  List.concat_map
+    (fun b ->
+      let ctx = Printf.sprintf "Body '%s'" b.name in
+      let check e = check_expr_in_env g_scope e ctx in
+
+      let mass_err = match b.mass with Some e -> check e | None -> [] in
+      let pos_err = check b.pos in
+      let vel_err = match b.vel with Some e -> check e | None -> [] in
+      let shape_err =
+        match b.shape with
+        | Circle r -> check r
+        | Rectangle (w, h) -> check w @ check h
+      in
+      mass_err @ pos_err @ vel_err @ shape_err)
     prog.bodies
 
 (* mass checks *)
@@ -351,32 +346,34 @@ let check_body_mass prog =
       | Dynamic, None ->
           [
             gen_warn
-              (Printf.sprintf
-                 "Body '%s': dynamic body has no mass — simulation may behave \
-                  unexpectedly"
-                 b.name);
+              (Printf.sprintf "Body '%s': dynamic body has no mass" b.name);
           ]
-      | Dynamic, Some (Float m) when m <= 0.0 ->
-          [
-            gen_error
-              (Printf.sprintf "Body '%s': mass must be positive (got %g)" b.name
-                 m);
-          ]
-      | Dynamic, Some (Float _) -> []
-      | Dynamic, Some _ ->
-          [
-            gen_error
-              (Printf.sprintf "Body '%s': mass must be a float value" b.name);
-          ]
+      | Dynamic, Some e -> (
+          if not (is_numeric_expr e) then
+            [
+              gen_error
+                (Printf.sprintf "Body '%s': mass must be a numeric expression"
+                   b.name);
+            ]
+          else
+            match e with
+            | Float m when m <= 0.0 ->
+                [
+                  gen_error
+                    (Printf.sprintf "Body '%s': mass must be positive" b.name);
+                ]
+            | _ -> []
+            (* Identifiers are allowed and assumed valid if check_body_scopes passed *)
+          )
       | Static, Some _ ->
           [
             gen_warn
-              (Printf.sprintf
-                 "Body '%s': static body has a mass specified — mass is ignored"
-                 b.name);
+              (Printf.sprintf "Body '%s': static body mass is ignored" b.name);
           ]
       | Static, None -> [])
     prog.bodies
+
+(* Get all names available in the global scope *)
 
 (* check pos and vel are flat 2D float tuples *)
 let check_body_vectors prog =
@@ -467,51 +464,6 @@ let check_run_params prog =
 
   steps_err @ dt_err
 
-(* unused body *)
-(* let check_unused_bodies prog =
-  let targeted =
-    List.concat_map
-      (fun f -> match f.targets with None -> [] | Some ts -> ts)
-      prog.forces
-  in
-
-  let force_exprs =
-    List.concat_map (fun f -> free_idents [] f.lambda) prog.forces
-  in
-
-  let rec stmt_exprs = function
-    | Assign (_, e) -> free_idents [] e
-    | If (c, blk) -> free_idents [] c @ List.concat_map stmt_exprs blk
-  in
-
-  let run_exprs = List.concat_map stmt_exprs prog.run.body in
-
-  let global_exprs =
-    List.concat_map
-      (fun s ->
-        match s with
-        | Assign (_, e) -> free_idents [] e
-        | If (c, blk) -> free_idents [] c @ List.concat_map stmt_exprs blk)
-      prog.globals
-  in
-
-  let used =
-    List.sort_uniq compare (targeted @ force_exprs @ run_exprs @ global_exprs)
-  in
-
-  List.filter_map
-    (fun b ->
-      if List.mem b.name used then None
-      else
-        Some
-          (gen_warn
-             (Printf.sprintf
-                "Body '%s' is declared but never referenced in any force or \
-                 run block"
-                b.name)))
-    prog.bodies *)
-
-(* no bodies *)
 let check_empty_program prog =
   if prog.bodies = [] then
     [ gen_warn "Program declares no bodies — simulation will be empty" ]
@@ -531,21 +483,19 @@ let analyse prog =
   let checks =
     [
       check_window;
-      check_empty_program;
-      check_no_forces;
-      check_duplicate_bodies;
-      check_force_targets;
+      check_globals;
+      check_body_scopes;
       check_force_lambdas;
+      check_force_targets;
+      check_duplicate_bodies;
       check_shape_dims;
       check_body_mass;
       check_body_vectors;
       check_run_params;
       check_run_block;
       check_all_div_zero;
-      (* check_unused_bodies; *)
     ]
   in
-
   let all = List.concat_map (fun f -> f prog) checks in
   List.partition (fun d -> d.severity = Error) all
 

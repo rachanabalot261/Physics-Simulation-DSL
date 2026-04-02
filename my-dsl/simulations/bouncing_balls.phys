@@ -1,7 +1,8 @@
 1200 800
 gravity=(0,-125)
-body ball1{mass =2 pos=(200,100) vel=(100,200) shape=circle(10)}
+body ball1{mass =2 pos=(200,200) vel=(100,200) shape=circle(10)}
 body ball2{pos=(600,100) shape=box(1100,10)}
 body ball3{mass = 10 pos=(1000,200) vel=(0,0) shape=circle(50)}
-force{(b){(0,gravity.y*b.mass)} targets=(ball1)}
+force{(b){(0,gravity.y*b.mass)} targets=(ball)}
 run{steps=10000 dt=0.01}
+b=gravity
