@@ -10,11 +10,25 @@ let string_of_ty = function
   | TBool -> "boolean"
   | TUndefined -> "undefined"
   | TUnknown -> "unknown"
+
 let reserved_keywords =
   [
+    (* DSL / simulation internals *)
     "if"; "else"; "while"; "for"; "def"; "import"; "return";
-    "pygame"; "screen"; "time";
+    "pygame"; "screen"; "time"; "clock"; "event"; "display"; "draw";
+    (* Python keywords *)
+    "False"; "None"; "True"; "and"; "as"; "assert"; "async"; "await";
+    "break"; "class"; "continue"; "del"; "elif"; "except"; "finally";
+    "from"; "global"; "in"; "is"; "lambda"; "nonlocal"; "not"; "or";
+    "pass"; "raise"; "try"; "with"; "yield";
+    (* Python builtins commonly shadowed *)
+    "print"; "len"; "range"; "type"; "list"; "dict"; "set"; "int";
+    "float"; "str"; "bool"; "input"; "open"; "self"; "super";
+    (* pygame-specific names *)
+    "Surface"; "Rect"; "Color"; "sprite"; "mixer"; "font";
+    "QUIT"; "KEYDOWN"; "KEYUP"; "MOUSEBUTTONDOWN";
   ]
+
 (* helper func *)
 let concat_mapi f lst = List.concat (List.mapi f lst)
 
@@ -199,8 +213,7 @@ let check_duplicate_bodies prog =
       if List.mem b.name reserved_keywords then
         Some
           (gen_error
-             (Printf.sprintf
-                "Invalid body name '%s': reserved keyword" b.name))
+             (Printf.sprintf "Invalid body name '%s': reserved keyword" b.name))
       else if Hashtbl.mem seen b.name then
         Some
           (gen_error
@@ -244,6 +257,17 @@ let check_force_lambdas env bodies prog =
     (fun i f ->
       match f.lambda with
       | Lambda (p1, p2, body_expr) ->
+          let param_errs =
+  if List.mem p1 reserved_keywords then
+    [
+      gen_error
+        (Printf.sprintf
+           "Force #%d: invalid parameter name '%s' (reserved keyword)"
+           (i + 1) p1);
+    ]
+  else []
+in
+
           (* identifier existence *)
           let scope = p1 :: p2 :: g_scope in
           let undef_errs =
@@ -269,7 +293,7 @@ let check_force_lambdas env bodies prog =
               ]
           in
 
-          undef_errs @ type_errs
+          param_errs @ undef_errs @ type_errs
       | _ -> [ gen_error (Printf.sprintf "Force #%d: expected lambda" (i + 1)) ])
     prog.forces
 
@@ -296,38 +320,36 @@ let check_run_block prog =
     match stmts with
     | [] -> ([], env)
     | Assign (name, expr) :: rest ->
-    let name_err =
-      if List.mem name reserved_keywords then
-        [
-          gen_error
-            (Printf.sprintf
-               "run block: invalid variable name '%s' (reserved keyword)"
-               name);
-        ]
-      else []
-    in
+        let name_err =
+          if List.mem name reserved_keywords then
+            [
+              gen_error
+                (Printf.sprintf
+                   "run block: invalid variable name '%s' (reserved keyword)"
+                   name);
+            ]
+          else []
+        in
 
-    let undef_errs = check_expr env expr in
+        let undef_errs = check_expr env expr in
 
-    let t = infer env bodies expr in
+        let t = infer env bodies expr in
 
-    let type_err =
-      if undef_errs = [] && t = TUnknown then
-        [
-          gen_error
-            (Printf.sprintf
-               "run block: type error in assignment to '%s'" name);
-        ]
-      else []
-    in
+        let type_err =
+          if undef_errs = [] && t = TUnknown then
+            [
+              gen_error
+                (Printf.sprintf "run block: type error in assignment to '%s'"
+                   name);
+            ]
+          else []
+        in
 
-    let new_env = Hashtbl.copy env in
-    Hashtbl.replace new_env name t;
+        let new_env = Hashtbl.copy env in
+        Hashtbl.replace new_env name t;
 
-    let rest_errs, final_env = check_stmts new_env rest in
-    (name_err @ undef_errs @ type_err @ rest_errs, final_env)
-
-       
+        let rest_errs, final_env = check_stmts new_env rest in
+        (name_err @ undef_errs @ type_err @ rest_errs, final_env)
     | If (cond, block) :: rest ->
         let cond_undef_errs = check_expr env cond in
         let t_cond = infer env bodies cond in
@@ -529,7 +551,7 @@ let check_no_forces prog =
     ]
   else []
 
-  let check_global_reserved prog =
+let check_global_reserved prog =
   List.filter_map
     (function
       | Assign (name, _) ->
@@ -591,7 +613,7 @@ let analyse prog =
       check_run_params;
       check_run_block;
       check_all_div_zero;
-      check_global_reserved; 
+      check_global_reserved;
     ]
   in
 
