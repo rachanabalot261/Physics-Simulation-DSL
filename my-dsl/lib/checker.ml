@@ -1,22 +1,18 @@
 open Ast
 module StringSet = Set.Make (String)
 
+type ty = TNum | TTuple | TBody | TBool | TUndefined | TUnknown
+
+let string_of_ty = function
+  | TNum -> "number"
+  | TTuple -> "vector (tuple)"
+  | TBody -> "body"
+  | TBool -> "boolean"
+  | TUndefined -> "undefined"
+  | TUnknown -> "unknown"
+
 (* helper func *)
 let concat_mapi f lst = List.concat (List.mapi f lst)
-
-(* helper: check if expr is numeric-like *)
-let rec is_numeric_expr = function
-  | Float _ -> true
-  | Ident _ -> true (* assume variables like b.mass etc. resolve to numbers *)
-  | BodyField (_, _) -> true
-  | Component (_, _) -> true
-  | Unary (_, e) -> is_numeric_expr e
-  | Binary (l, op, r) ->
-      let is_math =
-        match op with Add | Sub | Mul | Div -> true | _ -> false
-      in
-      is_math && is_numeric_expr l && is_numeric_expr r
-  | _ -> false
 
 (* check if return type is tuple *)
 let rec returns_tuple = function
@@ -34,6 +30,66 @@ let gen_warn str = { severity = Warning; msg = str }
 
 (* names of defined bodies in prog *)
 let body_names prog = List.map (fun b -> b.name) prog.bodies
+let body_set prog = StringSet.of_list (body_names prog)
+
+let lookup env bodies x =
+  if StringSet.mem x bodies then TBody
+  else match Hashtbl.find_opt env x with Some t -> t | None -> TUndefined
+
+let rec infer env bodies expr =
+  match expr with
+  | Float _ -> TNum
+  | Bool _ -> TBool
+  | Ident x -> lookup env bodies x
+  | Tuple (e1, e2) ->
+      let t1 = infer env bodies e1 in
+      let t2 = infer env bodies e2 in
+      if t1 = TUndefined || t2 = TUndefined then TUndefined
+      else if t1 = TNum && t2 = TNum then TTuple
+      else TUnknown
+  | Unary (_, e) -> infer env bodies e
+  | Binary (l, op, r) -> (
+      let t1 = infer env bodies l in
+      let t2 = infer env bodies r in
+
+      if t1 = TUndefined || t2 = TUndefined then TUndefined
+      else
+        match op with
+        | Add | Sub | Mul | Div ->
+            if t1 = TNum && t2 = TNum then TNum else TUnknown
+        | Gt | Lt | Ge | Le ->
+            if t1 = TNum && t2 = TNum then TBool else TUnknown
+        | Eq | Ne -> if t1 = t2 then TBool else TUnknown)
+  | Logical (l, _, r) ->
+      let t1 = infer env bodies l in
+      let t2 = infer env bodies r in
+      if t1 = TUndefined || t2 = TUndefined then TUndefined
+      else if t1 = TBool && t2 = TBool then TBool
+      else TUnknown
+  | Not e ->
+      let t = infer env bodies e in
+      if t = TUndefined then TUndefined
+      else if t = TBool then TBool
+      else TUnknown
+  | IfExpr (c, t, e) ->
+      let tc = infer env bodies c in
+      let tt = infer env bodies t in
+      let te = infer env bodies e in
+      if tc = TUndefined || tt = TUndefined || te = TUndefined then TUndefined
+      else if tc = TBool && tt = te then tt
+      else TUnknown
+  | Component (e, _) ->
+      let t = infer env bodies e in
+      if t = TUndefined then TUndefined
+      else if t = TTuple then TNum
+      else TUnknown
+  | BodyField (e, field) ->
+      let t = infer env bodies e in
+      if t = TUndefined then TUndefined
+      else if t = TBody then
+        match field with Pos | Vel -> TTuple | Mass -> TNum
+      else TUnknown
+  | Lambda _ -> TUnknown
 
 (* cover all ident nodes in expr *)
 let rec free_idents bound expr =
@@ -99,12 +155,9 @@ let all_program_exprs prog =
   @ run_exprs prog.run
 
 let check_expr_in_env env expr context_name =
-  let built_ins = [ "time" ] in
-  (* We don't have access to body names here easily, 
-     so we pass them in through the 'env' *)
   free_idents [] expr |> List.sort_uniq compare
   |> List.filter_map (fun id ->
-      if List.mem id env || List.mem id built_ins then None
+      if List.mem id env then None
       else
         Some
           (gen_error
@@ -130,7 +183,7 @@ let get_global_scope prog =
       (function Assign (n, _) -> Some n | _ -> None)
       prog.globals
   in
-  bodies @ globals @ [ "time" ]
+  bodies @ globals
 
 (* duplicate body names *)
 let check_duplicate_bodies prog =
@@ -173,40 +226,48 @@ let check_force_targets prog =
     prog.forces
 
 (* check force lambda *)
-let check_force_lambdas prog =
+let check_force_lambdas env bodies prog =
   let g_scope = get_global_scope prog in
+
   concat_mapi
     (fun i f ->
       match f.lambda with
       | Lambda (p1, p2, body_expr) ->
-          (* 1. Check for undefined variables using (Params + Globals) *)
+          (* identifier existence *)
           let scope = p1 :: p2 :: g_scope in
           let undef_errs =
             check_expr_in_env scope body_expr
               (Printf.sprintf "Force #%d" (i + 1))
           in
 
-          (* 2. Existing structure check (Tuple check) *)
+          (* TYPE CHECK *)
+          let local_env = Hashtbl.copy env in
+          Hashtbl.replace local_env p1 TBody;
+          Hashtbl.replace local_env p2 TBody;
+          Hashtbl.replace local_env "time" TNum;
+
           let type_errs =
-            if returns_tuple body_expr then []
+            let t_body = infer local_env bodies body_expr in
+            if undef_errs <> [] then []
+            else if t_body = TTuple || t_body = TUndefined then []
+              (* Bypass if undefined *)
             else
               [
                 gen_error
-                  (Printf.sprintf "Force #%d: must return a 2D vector (tuple)"
-                     (i + 1));
+                  (Printf.sprintf "Force #%d: must return (num, num)" (i + 1));
               ]
           in
+
           undef_errs @ type_errs
       | _ -> [ gen_error (Printf.sprintf "Force #%d: expected lambda" (i + 1)) ])
     prog.forces
 
 (* run block *)
 let check_run_block prog =
-  let built_ins = [ "time" ] in
-  let bodies = body_names prog in
+  let bodies = body_set prog in
 
   let is_known env id =
-    List.mem id env || List.mem id built_ins || List.mem id bodies
+    Hashtbl.mem env id || StringSet.mem id bodies || id = "time"
   in
 
   let check_expr env expr =
@@ -220,51 +281,68 @@ let check_run_block prog =
                   "run block: identifier '%s' used before it was declared" id)))
   in
 
-  let rec check_stmts env stmts =
+  let rec check_stmts (env : (string, ty) Hashtbl.t) stmts =
     match stmts with
     | [] -> ([], env)
     | Assign (name, expr) :: rest ->
-        let errs = check_expr env expr in
+        let undef_errs = check_expr env expr in
 
-        (* let reuse_warn =
-          if not (is_known env name) then
+        (* 1. Infer the type *)
+        let t = infer env bodies expr in
+
+        (* 2. Only generate a Type Error if there were NO undefined identifier errors.
+              If c is undefined, t will be TUndefined, and we skip this error. *)
+        let type_err =
+          if undef_errs = [] && t = TUnknown then
             [
-              gen_warn
-                (Printf.sprintf
-                   "run block: '%s' assigned without 'var'; treating as new \
-                    declaration"
+              gen_error
+                (Printf.sprintf "run block: type error in assignment to '%s'"
                    name);
             ]
           else []
-        in *)
-        let rest_errs, final_env = check_stmts (name :: env) rest in
-        (errs @ rest_errs, final_env)
+        in
+
+        (* 3. Update env: If it was undefined, keep it TUndefined so 
+              future lines using this variable also fail silently. *)
+        let new_env = Hashtbl.copy env in
+        Hashtbl.replace new_env name t;
+
+        let rest_errs, final_env = check_stmts new_env rest in
+        (undef_errs @ type_err @ rest_errs, final_env)
     | If (cond, block) :: rest ->
-        let cond_errs = check_expr env cond in
+        let cond_undef_errs = check_expr env cond in
+        let t_cond = infer env bodies cond in
+
+        (* 4. Only check for "Boolean" if the variables actually existed *)
+        let cond_type_err =
+          if cond_undef_errs = [] && t_cond <> TBool && t_cond <> TUndefined
+          then [ gen_error "run block: if condition must be boolean" ]
+          else []
+        in
 
         let type_warn =
           match cond with
-          | Float _ ->
-              [
-                gen_warn
-                  "run block: if-condition is a float literal — did you mean a \
-                   comparison?";
-              ]
+          | Float _ -> [ gen_warn "run block: if-condition is a float literal" ]
           | _ -> []
         in
 
-        let block_errs, block_env = check_stmts env block in
-        let rest_errs, final_env = check_stmts block_env rest in
+        (* Check internal block (scoped) and rest of program *)
+        let block_errs, _ = check_stmts (Hashtbl.copy env) block in
+        let rest_errs, final_env = check_stmts env rest in
 
-        (cond_errs @ type_warn @ block_errs @ rest_errs, final_env)
+        ( cond_undef_errs @ cond_type_err @ type_warn @ block_errs @ rest_errs,
+          final_env )
   in
 
-  let global_names =
-    List.filter_map
-      (function Assign (n, _) -> Some n | _ -> None)
-      prog.globals
-  in
-  let errs, _ = check_stmts global_names prog.run.body in
+  (* Initialize with globals and built-ins *)
+  let env = Hashtbl.create 32 in
+  Hashtbl.replace env "time" TNum;
+  List.iter
+    (function
+      | Assign (n, e) -> Hashtbl.replace env n (infer env bodies e) | _ -> ())
+    prog.globals;
+
+  let errs, _ = check_stmts env prog.run.body in
   errs
 
 (* div-zero check *)
@@ -297,11 +375,13 @@ let check_window prog =
   check "width" prog.window.width @ check "height" prog.window.height
 
 (* shape checks *)
-let check_shape_dims prog =
+let check_shape_dims env bodies prog =
   List.concat_map
     (fun b ->
       let check_dim name e =
-        if not (is_numeric_expr e) then
+        let t = infer env bodies e in
+        if t = TUndefined then [] (* Bypass if undefined *)
+        else if t <> TNum then
           [
             gen_error
               (Printf.sprintf "Body '%s': %s must be numeric" b.name name);
@@ -339,7 +419,7 @@ let check_body_scopes prog =
     prog.bodies
 
 (* mass checks *)
-let check_body_mass prog =
+let check_body_mass env bodies prog =
   List.concat_map
     (fun b ->
       match (b.body_type, b.mass) with
@@ -349,11 +429,12 @@ let check_body_mass prog =
               (Printf.sprintf "Body '%s': dynamic body has no mass" b.name);
           ]
       | Dynamic, Some e -> (
-          if not (is_numeric_expr e) then
+          let t = infer env bodies e in
+          if t = TUndefined then [] (* Bypass if undefined *)
+          else if t <> TNum then
             [
               gen_error
-                (Printf.sprintf "Body '%s': mass must be a numeric expression"
-                   b.name);
+                (Printf.sprintf "Body '%s': mass must be numeric" b.name);
             ]
           else
             match e with
@@ -362,9 +443,7 @@ let check_body_mass prog =
                   gen_error
                     (Printf.sprintf "Body '%s': mass must be positive" b.name);
                 ]
-            | _ -> []
-            (* Identifiers are allowed and assumed valid if check_body_scopes passed *)
-          )
+            | _ -> [])
       | Static, Some _ ->
           [
             gen_warn
@@ -372,74 +451,27 @@ let check_body_mass prog =
           ]
       | Static, None -> [])
     prog.bodies
-
 (* Get all names available in the global scope *)
 
 (* check pos and vel are flat 2D float tuples *)
-let check_body_vectors prog =
+let check_body_vectors env bodies prog =
   List.concat_map
     (fun b ->
-      let check_vec field expr =
-        match expr with
-        | Tuple (e1, e2) ->
-            let errs = [] in
-            let errs =
-              if is_numeric_expr e1 then errs
-              else
-                errs
-                @ [
-                    gen_error
-                      (Printf.sprintf
-                         "Body '%s': %s x-component must be numeric" b.name
-                         field);
-                  ]
-            in
-            let errs =
-              if is_numeric_expr e2 then errs
-              else
-                errs
-                @ [
-                    gen_error
-                      (Printf.sprintf
-                         "Body '%s': %s y-component must be numeric" b.name
-                         field);
-                  ]
-            in
-            (* reject nested tuples explicitly *)
-            let errs =
-              match e1 with
-              | Tuple _ ->
-                  errs
-                  @ [
-                      gen_error
-                        (Printf.sprintf
-                           "Body '%s': %s x-component must not be a tuple"
-                           b.name field);
-                    ]
-              | _ -> errs
-            in
-            let errs =
-              match e2 with
-              | Tuple _ ->
-                  errs
-                  @ [
-                      gen_error
-                        (Printf.sprintf
-                           "Body '%s': %s y-component must not be a tuple"
-                           b.name field);
-                    ]
-              | _ -> errs
-            in
-            errs
-        | _ ->
-            [
-              gen_error
-                (Printf.sprintf "Body '%s': %s must be a 2D tuple (x, y)" b.name
-                   field);
-            ]
+      let check_field field_name expr =
+        let t = infer env bodies expr in
+        if t <> TTuple && t <> TUndefined then (* Bypass if undefined *)
+          [
+            gen_error
+              (Printf.sprintf "Body '%s': %s must be a vector, but got %s"
+                 b.name field_name (string_of_ty t));
+          ]
+        else []
       in
-      check_vec "pos" b.pos
-      @ match b.vel with Some v -> check_vec "vel" v | None -> [])
+      let pos_errs = check_field "pos" b.pos in
+      let vel_errs =
+        match b.vel with Some v -> check_field "vel" v | None -> []
+      in
+      pos_errs @ vel_errs)
     prog.bodies
 
 (* run param checks *)
@@ -480,22 +512,56 @@ let check_no_forces prog =
 
 (* all checks *)
 let analyse prog =
+  let bodies = body_set prog in
+  let env : (string, ty) Hashtbl.t = Hashtbl.create 32 in
+
+  (* initialize globals *)
+  List.iter
+    (function
+      | Assign (x, e) ->
+          let t = infer env bodies e in
+          Hashtbl.replace env x t
+      | _ -> ())
+    prog.globals;
+  let global_type_errors =
+    List.concat_map
+      (function
+        | Assign (x, e) ->
+            let undef = check_expr_in_env (get_global_scope prog) e "global" in
+
+            if undef <> [] then undef (* 🔥 stop here if undefined identifiers *)
+            else
+              let t = infer env bodies e in
+              Hashtbl.replace env x t;
+              if t = TUnknown then
+                [
+                  gen_error
+                    (Printf.sprintf "Global '%s': type mismatch in expression" x);
+                ]
+              else []
+        | _ -> [])
+      prog.globals
+  in
+
   let checks =
     [
       check_window;
-      check_globals;
+      check_empty_program;
+      check_no_forces;
+      (fun _ -> global_type_errors);
       check_body_scopes;
-      check_force_lambdas;
+      (fun p -> check_force_lambdas env bodies p);
       check_force_targets;
       check_duplicate_bodies;
-      check_shape_dims;
-      check_body_mass;
-      check_body_vectors;
+      (fun p -> check_shape_dims env bodies p);
+      (fun p -> check_body_mass env bodies p);
+      (fun p -> check_body_vectors env bodies p);
       check_run_params;
       check_run_block;
       check_all_div_zero;
     ]
   in
+
   let all = List.concat_map (fun f -> f prog) checks in
   List.partition (fun d -> d.severity = Error) all
 
