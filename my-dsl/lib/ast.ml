@@ -11,7 +11,15 @@ type unop = Neg | Posv
 (* -------------------------------------------------- *)
 (* Fields accessible on physics bodies                *)
 (* -------------------------------------------------- *)
-type body_field = Mass | Pos | Vel
+type body_field =
+  | Mass
+  | Pos
+  | Vel
+  | Radius
+  | Width
+  | Height
+  | Force
+  | Acceleration
 
 (* -------------------------------------------------- *)
 (* Vector component access                            *)
@@ -19,9 +27,8 @@ type body_field = Mass | Pos | Vel
 type component = X | Y
 
 (* -------------------------------------------------- *)
-(* Logical Operators                                 *)
+(* Logical Operators                                  *)
 (* -------------------------------------------------- *)
-
 type logop = And | Or
 
 (* -------------------------------------------------- *)
@@ -29,6 +36,7 @@ type logop = And | Or
 (* -------------------------------------------------- *)
 type expr =
   | Float of float
+  | Str of string
   | Ident of string
   | Bool of bool
   | Logical of expr * logop * expr
@@ -40,6 +48,8 @@ type expr =
   | Component of expr * component
   | IfExpr of expr * expr * expr
   | Lambda of string * string * expr
+  | PolarToRec of expr * expr
+  | RecToPolar of expr * expr
 
 (* -------------------------------------------------- *)
 (* Shapes                                             *)
@@ -61,12 +71,19 @@ type body = {
   pos : expr;
   vel : expr option;
   shape : shape;
+  restitution : expr;
+  tags : expr list;
+  properties : (string * expr) list;
 }
 
 (* -------------------------------------------------- *)
 (* Force declaration                                  *)
 (* -------------------------------------------------- *)
-type force = { lambda : expr; targets : string list option }
+type force = {
+  lambda : expr;
+  targets : string list option;
+  target_tags : expr list option;
+}
 
 (* -------------------------------------------------- *)
 (* Window configuration                               *)
@@ -74,9 +91,16 @@ type force = { lambda : expr; targets : string list option }
 type window = { width : expr; height : expr }
 
 (* -------------------------------------------------- *)
-(* Statements *)
+(* Statements                                         *)
 (* -------------------------------------------------- *)
-type stmt = Assign of string * expr | If of expr * block
+type stmt =
+  | Assign of string * expr
+  | If of expr * block * block option
+  | Print of expr list
+  | ForEach of string * expr option * block
+  | Impulse of expr * expr
+  | OnCollision of string * string * expr option * block
+
 and block = stmt list
 
 (* -------------------------------------------------- *)

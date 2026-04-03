@@ -2,6 +2,7 @@ type token_kind =
   | BODY
   | FORCE
   | RUN
+  | PRINT
   | MASS
   | POS
   | VEL
@@ -14,6 +15,9 @@ type token_kind =
   | THEN
   | ELSE
   | TARGETS
+  | TARGET_TAGS
+  | TAGS
+  | RESTITUTION
   | TIME
   | ASSIGN
   | AND
@@ -37,6 +41,7 @@ type token_kind =
   | EQUALS
   | IDENT of string
   | FLOAT of float
+  | STRING of string
   | EOF
 
 type token = { kind : token_kind; text : string; lit_val : string }
@@ -88,8 +93,7 @@ let rec tokenize chars =
       let rec read_num acc chars =
         match chars with
         | d :: rest when is_digit d || d = '.' -> read_num (d :: acc) rest
-        | ('e' | 'E') :: ('+' | '-') :: d :: rest when is_digit d ->
-            let sign = List.nth chars 1 in
+        | ('e' | 'E') :: (('+' | '-') as sign) :: d :: rest when is_digit d ->
             read_num (d :: sign :: 'e' :: acc) rest
         | ('e' | 'E') :: d :: rest when is_digit d ->
             read_num (d :: 'e' :: acc) rest
@@ -101,6 +105,19 @@ let rec tokenize chars =
         with Failure _ -> failwith ("Invalid literal: " ^ n_str)
       in
       { kind = FLOAT value; text = n_str; lit_val = n_str } :: tokenize rest
+  (* strings *)
+  | '"' :: t ->
+      let rec read_str acc = function
+        | '"' :: rest -> (string_of_chars (List.rev acc), rest)
+        | [] -> failwith "Unterminated string"
+        | '\\' :: 'n' :: rest -> read_str ('\n' :: acc) rest
+        | '\\' :: 't' :: rest -> read_str ('\t' :: acc) rest
+        | '\\' :: '"' :: rest -> read_str ('"' :: acc) rest
+        | '\\' :: '\\' :: rest -> read_str ('\\' :: acc) rest
+        | c :: rest -> read_str (c :: acc) rest
+      in
+      let s, rest = read_str [] t in
+      { kind = STRING s; text = s; lit_val = s } :: tokenize rest
   (* identifiers / keywords *)
   | c :: t when is_alpha c || c = '_' ->
       let rec read_id acc = function
@@ -132,6 +149,10 @@ let rec tokenize chars =
         | "else" -> ELSE
         | "time" -> TIME
         | "targets" -> TARGETS
+        | "target_tags" -> TARGET_TAGS
+        | "tags" -> TAGS
+        | "restitution" -> RESTITUTION
+        | "print" -> PRINT
         | _ -> IDENT id
       in
 
@@ -161,6 +182,10 @@ let kind_to_string = function
   | ELSE -> "ELSE"
   | TIME -> "TIME"
   | TARGETS -> "TARGETS"
+  | TARGET_TAGS -> "TARGET_TAGS"
+  | TAGS -> "TAGS"
+  | RESTITUTION -> "RESTITUTION"
+  | PRINT -> "PRINT"
   | EQUALS -> "EQUALS"
   | COMMA -> "COMMA"
   | LPAREN -> "LPAREN"
@@ -179,6 +204,7 @@ let kind_to_string = function
   | NE -> "NE"
   | IDENT _ -> "IDENT"
   | FLOAT _ -> "FLOAT"
+  | STRING _ -> "STRING"
   | EOF -> "EOF"
 
 let rec print_tokens tok_list =
