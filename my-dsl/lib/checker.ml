@@ -47,7 +47,9 @@ let rec infer env bodies expr =
       if t1 = TUndefined || t2 = TUndefined then TUndefined
       else if t1 = TNum && t2 = TNum then TTuple
       else TUnknown
-  | Unary (_, e) -> infer env bodies e
+  | Unary (_, e) ->
+      let t = infer env bodies e in
+      if t = TUndefined then TUndefined else if t = TNum then TNum else TUnknown
   | Binary (l, op, r) -> (
       let t1 = infer env bodies l in
       let t2 = infer env bodies r in
