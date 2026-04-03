@@ -14,19 +14,75 @@ let string_of_ty = function
 let reserved_keywords =
   [
     (* DSL / simulation internals *)
-    "if"; "else"; "while"; "for"; "def"; "import"; "return";
-    "pygame"; "screen"; "time"; "clock"; "event"; "display"; "draw";
+    "if";
+    "else";
+    "while";
+    "for";
+    "def";
+    "import";
+    "return";
+    "pygame";
+    "screen";
+    "clock";
+    "event";
+    "display";
+    "draw";
     (* Python keywords *)
-    "False"; "None"; "True"; "and"; "as"; "assert"; "async"; "await";
-    "break"; "class"; "continue"; "del"; "elif"; "except"; "finally";
-    "from"; "global"; "in"; "is"; "lambda"; "nonlocal"; "not"; "or";
-    "pass"; "raise"; "try"; "with"; "yield";
+    "False";
+    "None";
+    "True";
+    "and";
+    "as";
+    "assert";
+    "async";
+    "await";
+    "break";
+    "class";
+    "continue";
+    "del";
+    "elif";
+    "except";
+    "finally";
+    "from";
+    "global";
+    "in";
+    "is";
+    "lambda";
+    "nonlocal";
+    "not";
+    "or";
+    "pass";
+    "raise";
+    "try";
+    "with";
+    "yield";
     (* Python builtins commonly shadowed *)
-    "print"; "len"; "range"; "type"; "list"; "dict"; "set"; "int";
-    "float"; "str"; "bool"; "input"; "open"; "self"; "super";
+    "print";
+    "len";
+    "range";
+    "type";
+    "list";
+    "dict";
+    "set";
+    "int";
+    "float";
+    "str";
+    "bool";
+    "input";
+    "open";
+    "self";
+    "super";
     (* pygame-specific names *)
-    "Surface"; "Rect"; "Color"; "sprite"; "mixer"; "font";
-    "QUIT"; "KEYDOWN"; "KEYUP"; "MOUSEBUTTONDOWN";
+    "Surface";
+    "Rect";
+    "Color";
+    "sprite";
+    "mixer";
+    "font";
+    "QUIT";
+    "KEYDOWN";
+    "KEYUP";
+    "MOUSEBUTTONDOWN";
   ]
 
 (* helper func *)
@@ -258,15 +314,15 @@ let check_force_lambdas env bodies prog =
       match f.lambda with
       | Lambda (p1, p2, body_expr) ->
           let param_errs =
-  if List.mem p1 reserved_keywords then
-    [
-      gen_error
-        (Printf.sprintf
-           "Force #%d: invalid parameter name '%s' (reserved keyword)"
-           (i + 1) p1);
-    ]
-  else []
-in
+            if List.mem p1 reserved_keywords then
+              [
+                gen_error
+                  (Printf.sprintf
+                     "Force #%d: invalid parameter name '%s' (reserved keyword)"
+                     (i + 1) p1);
+              ]
+            else []
+          in
 
           (* identifier existence *)
           let scope = p1 :: p2 :: g_scope in
@@ -301,9 +357,7 @@ in
 let check_run_block prog =
   let bodies = body_set prog in
 
-  let is_known env id =
-    Hashtbl.mem env id || StringSet.mem id bodies || id = "time"
-  in
+  let is_known env id = Hashtbl.mem env id || StringSet.mem id bodies in
 
   let check_expr env expr =
     free_idents [] expr |> List.sort_uniq compare
