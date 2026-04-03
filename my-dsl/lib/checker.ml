@@ -10,7 +10,11 @@ let string_of_ty = function
   | TBool -> "boolean"
   | TUndefined -> "undefined"
   | TUnknown -> "unknown"
-
+let reserved_keywords =
+  [
+    "if"; "else"; "while"; "for"; "def"; "import"; "return";
+    "pygame"; "screen"; "time";
+  ]
 (* helper func *)
 let concat_mapi f lst = List.concat (List.mapi f lst)
 
@@ -192,7 +196,12 @@ let check_duplicate_bodies prog =
   let seen = Hashtbl.create (List.length prog.bodies) in
   List.filter_map
     (fun b ->
-      if Hashtbl.mem seen b.name then
+      if List.mem b.name reserved_keywords then
+        Some
+          (gen_error
+             (Printf.sprintf
+                "Invalid body name '%s': reserved keyword" b.name))
+      else if Hashtbl.mem seen b.name then
         Some
           (gen_error
              (Printf.sprintf
@@ -287,30 +296,38 @@ let check_run_block prog =
     match stmts with
     | [] -> ([], env)
     | Assign (name, expr) :: rest ->
-        let undef_errs = check_expr env expr in
+    let name_err =
+      if List.mem name reserved_keywords then
+        [
+          gen_error
+            (Printf.sprintf
+               "run block: invalid variable name '%s' (reserved keyword)"
+               name);
+        ]
+      else []
+    in
 
-        (* 1. Infer the type *)
-        let t = infer env bodies expr in
+    let undef_errs = check_expr env expr in
 
-        (* 2. Only generate a Type Error if there were NO undefined identifier errors.
-              If c is undefined, t will be TUndefined, and we skip this error. *)
-        let type_err =
-          if undef_errs = [] && t = TUnknown then
-            [
-              gen_error
-                (Printf.sprintf "run block: type error in assignment to '%s'"
-                   name);
-            ]
-          else []
-        in
+    let t = infer env bodies expr in
 
-        (* 3. Update env: If it was undefined, keep it TUndefined so 
-              future lines using this variable also fail silently. *)
-        let new_env = Hashtbl.copy env in
-        Hashtbl.replace new_env name t;
+    let type_err =
+      if undef_errs = [] && t = TUnknown then
+        [
+          gen_error
+            (Printf.sprintf
+               "run block: type error in assignment to '%s'" name);
+        ]
+      else []
+    in
 
-        let rest_errs, final_env = check_stmts new_env rest in
-        (undef_errs @ type_err @ rest_errs, final_env)
+    let new_env = Hashtbl.copy env in
+    Hashtbl.replace new_env name t;
+
+    let rest_errs, final_env = check_stmts new_env rest in
+    (name_err @ undef_errs @ type_err @ rest_errs, final_env)
+
+       
     | If (cond, block) :: rest ->
         let cond_undef_errs = check_expr env cond in
         let t_cond = infer env bodies cond in
@@ -512,6 +529,19 @@ let check_no_forces prog =
     ]
   else []
 
+  let check_global_reserved prog =
+  List.filter_map
+    (function
+      | Assign (name, _) ->
+          if List.mem name reserved_keywords then
+            Some
+              (gen_error
+                 (Printf.sprintf
+                    "Invalid global variable '%s': reserved keyword" name))
+          else None
+      | _ -> None)
+    prog.globals
+
 (* all checks *)
 let analyse prog =
   let bodies = body_set prog in
@@ -561,6 +591,7 @@ let analyse prog =
       check_run_params;
       check_run_block;
       check_all_div_zero;
+      check_global_reserved; 
     ]
   in
 
