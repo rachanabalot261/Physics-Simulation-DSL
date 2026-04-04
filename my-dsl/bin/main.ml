@@ -30,8 +30,8 @@ let () =
       (* 1. Get the names as a list for general use if needed *)
       let _body_list = Checker.body_names prog in
       (* 2. Get the StringSet.t for the infer function (CRITICAL FIX) *)
-      let bodies_set = Checker.get_body_set prog in 
-      
+      let bodies_set = Checker.get_body_set prog in
+
       let tenv = Hashtbl.create 16 in
 
       let errors =

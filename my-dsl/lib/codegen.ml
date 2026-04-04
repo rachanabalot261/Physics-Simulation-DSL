@@ -480,7 +480,7 @@ let generate (prog : program) : unit =
   (* 2. Initialize global types *)
   List.iter
     (function
-      | Assign (n, e) -> 
+      | Assign (n, e) ->
           Hashtbl.replace tenv n (Checker.infer tenv bodies_set e)
       | _ -> ())
     prog.globals;
@@ -492,10 +492,10 @@ let generate (prog : program) : unit =
   List.iter (emit_body tenv) prog.bodies;
   emit "# ---- forces ----";
   let force_info = List.mapi (emit_force tenv) prog.forces in
-  
+
   (* 3. Pass the original bodies list to the simulation loop *)
   emit_simulation tenv prog.run prog.bodies force_info;
-  
+
   let code = get_code () in
   write_output code;
   print_endline "output.py written to generated/output.py"

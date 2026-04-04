@@ -90,20 +90,36 @@ and parse_not_expr ps =
 and parse_cmp_expr ps =
   let lhs = parse_add_expr ps in
   match current_kind ps with
-  | GT -> ignore (advance ps); Binary (lhs, Gt, parse_add_expr ps)
-  | LT -> ignore (advance ps); Binary (lhs, Lt, parse_add_expr ps)
-  | GE -> ignore (advance ps); Binary (lhs, Ge, parse_add_expr ps)
-  | LE -> ignore (advance ps); Binary (lhs, Le, parse_add_expr ps)
-  | EQUALS -> ignore (advance ps); Binary (lhs, Eq, parse_add_expr ps)
-  | NE -> ignore (advance ps); Binary (lhs, Ne, parse_add_expr ps)
+  | GT ->
+      ignore (advance ps);
+      Binary (lhs, Gt, parse_add_expr ps)
+  | LT ->
+      ignore (advance ps);
+      Binary (lhs, Lt, parse_add_expr ps)
+  | GE ->
+      ignore (advance ps);
+      Binary (lhs, Ge, parse_add_expr ps)
+  | LE ->
+      ignore (advance ps);
+      Binary (lhs, Le, parse_add_expr ps)
+  | EQUALS ->
+      ignore (advance ps);
+      Binary (lhs, Eq, parse_add_expr ps)
+  | NE ->
+      ignore (advance ps);
+      Binary (lhs, Ne, parse_add_expr ps)
   | _ -> lhs
 
 and parse_add_expr ps =
   let lhs = parse_mul_expr ps in
   let rec loop acc =
     match current_kind ps with
-    | PLUS -> ignore (advance ps); loop (Binary (acc, Add, parse_mul_expr ps))
-    | MINUS -> ignore (advance ps); loop (Binary (acc, Sub, parse_mul_expr ps))
+    | PLUS ->
+        ignore (advance ps);
+        loop (Binary (acc, Add, parse_mul_expr ps))
+    | MINUS ->
+        ignore (advance ps);
+        loop (Binary (acc, Sub, parse_mul_expr ps))
     | _ -> acc
   in
   loop lhs
@@ -112,8 +128,12 @@ and parse_mul_expr ps =
   let lhs = parse_pow_expr ps in
   let rec loop acc =
     match current_kind ps with
-    | STAR -> ignore (advance ps); loop (Binary (acc, Mul, parse_pow_expr ps))
-    | SLASH -> ignore (advance ps); loop (Binary (acc, Div, parse_pow_expr ps))
+    | STAR ->
+        ignore (advance ps);
+        loop (Binary (acc, Mul, parse_pow_expr ps))
+    | SLASH ->
+        ignore (advance ps);
+        loop (Binary (acc, Div, parse_pow_expr ps))
     | _ -> acc
   in
   loop lhs
@@ -127,8 +147,12 @@ and parse_pow_expr ps =
 
 and parse_unary_expr ps =
   match current_kind ps with
-  | MINUS -> ignore (advance ps); Unary (Neg, parse_unary_expr ps)
-  | PLUS -> ignore (advance ps); Unary (Posv, parse_unary_expr ps)
+  | MINUS ->
+      ignore (advance ps);
+      Unary (Neg, parse_unary_expr ps)
+  | PLUS ->
+      ignore (advance ps);
+      Unary (Posv, parse_unary_expr ps)
   | _ -> parse_postfix_expr ps
 
 and parse_postfix_expr ps =
@@ -155,31 +179,54 @@ and parse_postfix_expr ps =
 
 and parse_primary ps =
   match current_kind ps with
-  | FLOAT v -> ignore (advance ps); Float v
-  | STRING s -> ignore (advance ps); Str s
-  | TIME -> ignore (advance ps); Ident "time"
-  | STEPS -> ignore (advance ps); Ident "steps"
-  | DT -> ignore (advance ps); Ident "dt"
+  | FLOAT v ->
+      ignore (advance ps);
+      Float v
+  | STRING s ->
+      ignore (advance ps);
+      Str s
+  | TIME ->
+      ignore (advance ps);
+      Ident "time"
+  | STEPS ->
+      ignore (advance ps);
+      Ident "steps"
+  | DT ->
+      ignore (advance ps);
+      Ident "dt"
   | IDENT "mag" ->
-      ignore (advance ps); ignore (expect ps LPAREN);
+      ignore (advance ps);
+      ignore (expect ps LPAREN);
       let e = parse_expr ps in
-      ignore (expect ps RPAREN); Magnitude e
-  | IDENT n -> ignore (advance ps); Ident n
+      ignore (expect ps RPAREN);
+      Magnitude e
+  | IDENT n ->
+      ignore (advance ps);
+      Ident n
   | LPAREN ->
-      if (match (peek_at ps 1).kind with IDENT _ -> true | _ -> false)
-         && (peek_at ps 2).kind = RPAREN
-         && (peek_at ps 3).kind = LBRACE
+      if
+        (match (peek_at ps 1).kind with IDENT _ -> true | _ -> false)
+        && (peek_at ps 2).kind = RPAREN
+        && (peek_at ps 3).kind = LBRACE
       then (
-        ignore (advance ps); let p = expect_ident ps in
-        ignore (expect ps RPAREN); ignore (expect ps LBRACE);
+        ignore (advance ps);
+        let p = expect_ident ps in
+        ignore (expect ps RPAREN);
+        ignore (expect ps LBRACE);
         let b = parse_expr ps in
-        ignore (expect ps RBRACE); Lambda (p, "time", b))
+        ignore (expect ps RBRACE);
+        Lambda (p, "time", b))
       else (
-        ignore (advance ps); let e1 = parse_expr ps in
+        ignore (advance ps);
+        let e1 = parse_expr ps in
         if check ps COMMA then (
-          ignore (advance ps); let e2 = parse_expr ps in
-          ignore (expect ps RPAREN); Tuple (e1, e2))
-        else (ignore (expect ps RPAREN); e1))
+          ignore (advance ps);
+          let e2 = parse_expr ps in
+          ignore (expect ps RPAREN);
+          Tuple (e1, e2))
+        else (
+          ignore (expect ps RPAREN);
+          e1))
   | _ -> raise (ParseError "primary")
 
 (* Helpers *)
@@ -190,10 +237,14 @@ let parse_expr_list ps =
     | RPAREN -> List.rev acc
     | _ ->
         let e = parse_expr ps in
-        if check ps COMMA then (ignore (advance ps); loop (e :: acc))
+        if check ps COMMA then (
+          ignore (advance ps);
+          loop (e :: acc))
         else List.rev (e :: acc)
   in
-  let res = loop [] in ignore (expect ps RPAREN); res
+  let res = loop [] in
+  ignore (expect ps RPAREN);
+  res
 
 let parse_string_list ps =
   ignore (expect ps LPAREN);
@@ -201,12 +252,16 @@ let parse_string_list ps =
     match current_kind ps with
     | IDENT s ->
         ignore (advance ps);
-        if check ps COMMA then (ignore (advance ps); loop (s :: acc))
+        if check ps COMMA then (
+          ignore (advance ps);
+          loop (s :: acc))
         else List.rev (s :: acc)
     | RPAREN -> List.rev acc
     | _ -> failwith "id list"
   in
-  let res = loop [] in ignore (expect ps RPAREN); res
+  let res = loop [] in
+  ignore (expect ps RPAREN);
+  res
 
 (* --------------------------------------------------
    Statements
@@ -215,25 +270,44 @@ let parse_string_list ps =
 let rec parse_stmt ps =
   match current_kind ps with
   | IF ->
-      ignore (advance ps); let c = parse_expr ps in
-      ignore (expect ps LBRACE); let t = parse_block ps in
+      ignore (advance ps);
+      let c = parse_expr ps in
+      ignore (expect ps LBRACE);
+      let t = parse_block ps in
       ignore (expect ps RBRACE);
-      let e = if check ps ELSE then (
-          ignore (advance ps); ignore (expect ps LBRACE);
-          let b = parse_block ps in ignore (expect ps RBRACE); Some b)
-        else None in If (c, t, e)
-  | PRINT -> ignore (advance ps); Print (parse_expr_list ps)
+      let e =
+        if check ps ELSE then (
+          ignore (advance ps);
+          ignore (expect ps LBRACE);
+          let b = parse_block ps in
+          ignore (expect ps RBRACE);
+          Some b)
+        else None
+      in
+      If (c, t, e)
+  | PRINT ->
+      ignore (advance ps);
+      Print (parse_expr_list ps)
   | FOREACH ->
-      ignore (advance ps); let v = expect_ident ps in
+      ignore (advance ps);
+      let v = expect_ident ps in
       let tag = if check ps LPAREN then Some (parse_expr ps) else None in
-      ignore (expect ps LBRACE); let b = parse_block ps in
-      ignore (expect ps RBRACE); ForEach (v, tag, b)
+      ignore (expect ps LBRACE);
+      let b = parse_block ps in
+      ignore (expect ps RBRACE);
+      ForEach (v, tag, b)
   | IMPULSE ->
-      ignore (advance ps); ignore (expect ps LPAREN);
-      let e1 = parse_expr ps in ignore (expect ps COMMA);
-      let e2 = parse_expr ps in ignore (expect ps RPAREN); Impulse (e1, e2)
+      ignore (advance ps);
+      ignore (expect ps LPAREN);
+      let e1 = parse_expr ps in
+      ignore (expect ps COMMA);
+      let e2 = parse_expr ps in
+      ignore (expect ps RPAREN);
+      Impulse (e1, e2)
   | IDENT n ->
-      ignore (advance ps); ignore (expect ps ASSIGN); Assign (n, parse_expr ps)
+      ignore (advance ps);
+      ignore (expect ps ASSIGN);
+      Assign (n, parse_expr ps)
   | _ -> failwith "stmt"
 
 and parse_block ps =
@@ -241,7 +315,8 @@ and parse_block ps =
     match current_kind ps with
     | RBRACE | EOF -> List.rev acc
     | _ -> loop (parse_stmt ps :: acc)
-  in loop []
+  in
+  loop []
 
 (* --------------------------------------------------
    Declarations
@@ -249,31 +324,70 @@ and parse_block ps =
 
 let parse_shape ps =
   match current_kind ps with
-  | CIRCLE -> ignore (advance ps); ignore (expect ps LPAREN); let r = parse_expr ps in ignore (expect ps RPAREN); Circle r
+  | CIRCLE ->
+      ignore (advance ps);
+      ignore (expect ps LPAREN);
+      let r = parse_expr ps in
+      ignore (expect ps RPAREN);
+      Circle r
   | BOX ->
-      ignore (advance ps); ignore (expect ps LPAREN);
-      let w = parse_expr ps in ignore (expect ps COMMA);
-      let h = parse_expr ps in ignore (expect ps RPAREN); Rectangle (w, h)
+      ignore (advance ps);
+      ignore (expect ps LPAREN);
+      let w = parse_expr ps in
+      ignore (expect ps COMMA);
+      let h = parse_expr ps in
+      ignore (expect ps RPAREN);
+      Rectangle (w, h)
   | _ -> raise (ParseError "shape")
 
 let parse_body ps =
-  ignore (expect ps BODY); let n = expect_ident ps in
+  ignore (expect ps BODY);
+  let n = expect_ident ps in
   ignore (expect ps LBRACE);
-  let m, p, v, s = ref None, ref None, ref None, ref None in
-  let rt, tg, pr = ref (Float 1.0), ref [], ref [] in
+  let m, p, v, s = (ref None, ref None, ref None, ref None) in
+  let rt, tg, pr = (ref (Float 1.0), ref [], ref []) in
   let rec collect () =
     match current_kind ps with
     | RBRACE | EOF -> ()
-    | MASS -> ignore (advance ps); ignore (expect ps ASSIGN); m := Some (parse_expr ps); collect ()
-    | POS -> ignore (advance ps); ignore (expect ps ASSIGN); p := Some (parse_expr ps); collect ()
-    | VEL -> ignore (advance ps); ignore (expect ps ASSIGN); v := Some (parse_expr ps); collect ()
-    | SHAPE -> ignore (advance ps); ignore (expect ps ASSIGN); s := Some (parse_shape ps); collect ()
-    | RESTITUTION -> ignore (advance ps); ignore (expect ps ASSIGN); rt := parse_expr ps; collect ()
-    | TAGS -> ignore (advance ps); ignore (expect ps ASSIGN); tg := parse_expr_list ps; collect ()
-    | IDENT x -> ignore (advance ps); ignore (expect ps ASSIGN); pr := (x, parse_expr ps) :: !pr; collect ()
+    | MASS ->
+        ignore (advance ps);
+        ignore (expect ps ASSIGN);
+        m := Some (parse_expr ps);
+        collect ()
+    | POS ->
+        ignore (advance ps);
+        ignore (expect ps ASSIGN);
+        p := Some (parse_expr ps);
+        collect ()
+    | VEL ->
+        ignore (advance ps);
+        ignore (expect ps ASSIGN);
+        v := Some (parse_expr ps);
+        collect ()
+    | SHAPE ->
+        ignore (advance ps);
+        ignore (expect ps ASSIGN);
+        s := Some (parse_shape ps);
+        collect ()
+    | RESTITUTION ->
+        ignore (advance ps);
+        ignore (expect ps ASSIGN);
+        rt := parse_expr ps;
+        collect ()
+    | TAGS ->
+        ignore (advance ps);
+        ignore (expect ps ASSIGN);
+        tg := parse_expr_list ps;
+        collect ()
+    | IDENT x ->
+        ignore (advance ps);
+        ignore (expect ps ASSIGN);
+        pr := (x, parse_expr ps) :: !pr;
+        collect ()
     | _ -> failwith "body tok"
   in
-  collect (); ignore (expect ps RBRACE);
+  collect ();
+  ignore (expect ps RBRACE);
   {
     name = n;
     body_type = (if Option.is_some !m then Dynamic else Static);
@@ -287,34 +401,63 @@ let parse_body ps =
   }
 
 let parse_force ps =
-  ignore (expect ps FORCE); ignore (expect ps LBRACE);
+  ignore (expect ps FORCE);
+  ignore (expect ps LBRACE);
   let l = parse_expr ps in
-  let t = if check ps TARGETS then (ignore (advance ps); ignore (expect ps ASSIGN); Some (parse_string_list ps)) else None in
-  let tt = if check ps TARGET_TAGS then (ignore (advance ps); ignore (expect ps ASSIGN); Some (parse_expr_list ps)) else None in
-  ignore (expect ps RBRACE); { lambda = l; targets = t; target_tags = tt }
+  let t =
+    if check ps TARGETS then (
+      ignore (advance ps);
+      ignore (expect ps ASSIGN);
+      Some (parse_string_list ps))
+    else None
+  in
+  let tt =
+    if check ps TARGET_TAGS then (
+      ignore (advance ps);
+      ignore (expect ps ASSIGN);
+      Some (parse_expr_list ps))
+    else None
+  in
+  ignore (expect ps RBRACE);
+  { lambda = l; targets = t; target_tags = tt }
 
 let parse_run ps =
-  ignore (expect ps RUN); ignore (expect ps LBRACE);
-  ignore (expect ps STEPS); ignore (expect ps ASSIGN); let s = parse_expr ps in
-  ignore (expect ps DT); ignore (expect ps ASSIGN); let d = parse_expr ps in
-  ignore (expect ps RBRACE); { steps = s; dt = d; body = parse_block ps }
+  ignore (expect ps RUN);
+  ignore (expect ps LBRACE);
+  ignore (expect ps STEPS);
+  ignore (expect ps ASSIGN);
+  let s = parse_expr ps in
+  ignore (expect ps DT);
+  ignore (expect ps ASSIGN);
+  let d = parse_expr ps in
+  ignore (expect ps RBRACE);
+  { steps = s; dt = d; body = parse_block ps }
 
 let parse_window ps =
   match ((peek_at ps 0).kind, (peek_at ps 1).kind) with
-  | FLOAT _, FLOAT _ -> let w = parse_expr ps in let h = parse_expr ps in { width = w; height = h }
+  | FLOAT _, FLOAT _ ->
+      let w = parse_expr ps in
+      let h = parse_expr ps in
+      { width = w; height = h }
   | _ -> { width = Float 800.0; height = Float 600.0 }
 
 let parse_program ps =
   let window = parse_window ps in
   let rec parse_globals acc =
     match current_kind ps with
-    | IDENT _ when (peek_at ps 1).kind = ASSIGN -> parse_globals (parse_stmt ps :: acc)
+    | IDENT _ when (peek_at ps 1).kind = ASSIGN ->
+        parse_globals (parse_stmt ps :: acc)
     | _ -> List.rev acc
   in
   let globals = parse_globals [] in
-  let rec parse_bodies acc = if check ps BODY then parse_bodies (parse_body ps :: acc) else List.rev acc in
+  let rec parse_bodies acc =
+    if check ps BODY then parse_bodies (parse_body ps :: acc) else List.rev acc
+  in
   let bodies = parse_bodies [] in
-  let rec parse_forces acc = if check ps FORCE then parse_forces (parse_force ps :: acc) else List.rev acc in
+  let rec parse_forces acc =
+    if check ps FORCE then parse_forces (parse_force ps :: acc)
+    else List.rev acc
+  in
   let forces = parse_forces [] in
   let run = parse_run ps in
   { window; globals; bodies; forces; run }

@@ -10,17 +10,17 @@ let first_kind s = (List.hd (toks s)).kind
 
 (* --- 1. Character Helper Tests --- *)
 
-let test_is_alpha _ = 
+let test_is_alpha _ =
   assert (is_alpha 'a' && is_alpha 'Z' && is_alpha '_');
   assert (not (is_alpha '5'));
   assert (not (is_alpha '@'))
 
-let test_is_digit _ = 
+let test_is_digit _ =
   assert (is_digit '0' && is_digit '9' && is_digit '5');
   assert (not (is_digit 'a'))
 
-let test_soc _ = 
-  assert (string_of_chars ['O'; 'C'; 'a'; 'm'; 'l'] = "OCaml");
+let test_soc _ =
+  assert (string_of_chars [ 'O'; 'C'; 'a'; 'm'; 'l' ] = "OCaml");
   assert (string_of_chars [] = "")
 
 (* --- 2. Basic Structural Tests --- *)
@@ -28,41 +28,69 @@ let test_soc _ =
 let test_tok_empty _ = assert (kinds "" = [])
 let test_tok_eof _ = assert ((List.hd (List.rev (toks "run"))).kind = EOF)
 let test_tok_whitespace _ = assert (kinds "  body \t\n mass  " = [ BODY; MASS ])
-let test_tok_comments _ = assert (kinds "pos # inline comment\nvel" = [ POS; VEL ])
+
+let test_tok_comments _ =
+  assert (kinds "pos # inline comment\nvel" = [ POS; VEL ])
 
 (* --- 3. Numeric & Literal Tests --- *)
 
 let test_tok_float_basic _ = assert (kinds "3.14" = [ FLOAT 3.14 ])
 let test_tok_float_negative _ = assert (kinds "-9.8" = [ MINUS; FLOAT 9.8 ])
-let test_tok_sci_pos _ = assert (kinds "12000000000.0" = [ FLOAT 12000000000.0 ])
+
+let test_tok_sci_pos _ =
+  assert (kinds "12000000000.0" = [ FLOAT 12000000000.0 ])
+
 let test_tok_sci_neg _ = assert (kinds "5.5E-2" = [ FLOAT 0.055 ])
 let test_tok_string_basic _ = assert (kinds "\"hello\"" = [ STRING "hello" ])
 let test_tok_string_escapes _ = assert (kinds "\"a\\nb\"" = [ STRING "a\nb" ])
-let test_tok_string_quotes _ = assert (kinds "\"\\\"hi\\\"\"" = [ STRING "\"hi\"" ])
+
+let test_tok_string_quotes _ =
+  assert (kinds "\"\\\"hi\\\"\"" = [ STRING "\"hi\"" ])
 
 (* --- 4. Operator Tests --- *)
 
-let test_tok_math_ops _ = assert (kinds "+ - * / ^" = [ PLUS; MINUS; STAR; SLASH; POW ])
+let test_tok_math_ops _ =
+  assert (kinds "+ - * / ^" = [ PLUS; MINUS; STAR; SLASH; POW ])
+
 let test_tok_pow_op _ = assert (kinds "x ^ 2" = [ IDENT "x"; POW; FLOAT 2.0 ])
-let test_tok_comp_ops _ = assert (kinds "== != > < >= <=" = [ EQUALS; NE; GT; LT; GE; LE ])
+
+let test_tok_comp_ops _ =
+  assert (kinds "== != > < >= <=" = [ EQUALS; NE; GT; LT; GE; LE ])
+
 let test_tok_logic_ops _ = assert (kinds "and or not" = [ AND; OR; NOT ])
-let test_tok_symbols _ = assert (kinds "= . , { } ( )" = [ ASSIGN; DOT; COMMA; LBRACE; RBRACE; LPAREN; RPAREN ])
+
+let test_tok_symbols _ =
+  assert (
+    kinds "= . , { } ( )"
+    = [ ASSIGN; DOT; COMMA; LBRACE; RBRACE; LPAREN; RPAREN ])
 
 (* --- 5. Keyword Tests (Core & Physics) --- *)
 
-let test_tok_kw_simulation _ = assert (kinds "run steps dt time" = [ RUN; STEPS; DT; TIME ])
-let test_tok_kw_body _ = assert (kinds "body mass pos vel shape" = [ BODY; MASS; POS; VEL; SHAPE ])
+let test_tok_kw_simulation _ =
+  assert (kinds "run steps dt time" = [ RUN; STEPS; DT; TIME ])
+
+let test_tok_kw_body _ =
+  assert (kinds "body mass pos vel shape" = [ BODY; MASS; POS; VEL; SHAPE ])
+
 let test_tok_kw_shapes _ = assert (kinds "circle box" = [ CIRCLE; BOX ])
-let test_tok_kw_physics _ = assert (kinds "restitution force" = [ RESTITUTION; FORCE ])
-let test_tok_kw_tags _ = assert (kinds "tags targets target_tags" = [ TAGS; TARGETS; TARGET_TAGS ])
+
+let test_tok_kw_physics _ =
+  assert (kinds "restitution force" = [ RESTITUTION; FORCE ])
+
+let test_tok_kw_tags _ =
+  assert (kinds "tags targets target_tags" = [ TAGS; TARGETS; TARGET_TAGS ])
 
 (* --- 6. Keyword Tests (Events & Math Functions) --- *)
 
-let test_tok_kw_events _ = 
+let test_tok_kw_events _ =
   assert (kinds "on_collision for_body" = [ ONCOLLISION; FOREACH ])
+
 let test_tok_kw_magnitude _ = assert (kinds "magnitude" = [ MAGNITUDE ])
 let test_tok_kw_impulse _ = assert (kinds "impulse" = [ IMPULSE ])
-let test_tok_kw_conversion _ = assert (kinds "polar_to_rec rec_to_polar" = [ POLAR_TO_REC; REC_TO_POLAR ])
+
+let test_tok_kw_conversion _ =
+  assert (kinds "polar_to_rec rec_to_polar" = [ POLAR_TO_REC; REC_TO_POLAR ])
+
 let test_tok_kw_control _ = assert (kinds "if then else" = [ IF; THEN; ELSE ])
 let test_tok_kw_io _ = assert (kinds "print" = [ PRINT ])
 
@@ -75,16 +103,46 @@ let test_tok_lit_val_kw _ = assert ((List.hd (toks "body")).lit_val = "")
 
 (* --- 8. Complex Snippet Tests --- *)
 
-let test_complex_math _ = 
-  assert (kinds "magnitude(v) ^ 2.0" = [ MAGNITUDE; LPAREN; IDENT "v"; RPAREN; POW; FLOAT 2.0 ])
-  
-let test_body_decl _ = 
+let test_complex_math _ =
+  assert (
+    kinds "magnitude(v) ^ 2.0"
+    = [ MAGNITUDE; LPAREN; IDENT "v"; RPAREN; POW; FLOAT 2.0 ])
+
+let test_body_decl _ =
   let code = "body b1 { mass = 1.5, tags = \"player\" }" in
-  assert (kinds code = [ BODY; IDENT "b1"; LBRACE; MASS; ASSIGN; FLOAT 1.5; COMMA; TAGS; ASSIGN; STRING "player"; RBRACE ])
+  assert (
+    kinds code
+    = [
+        BODY;
+        IDENT "b1";
+        LBRACE;
+        MASS;
+        ASSIGN;
+        FLOAT 1.5;
+        COMMA;
+        TAGS;
+        ASSIGN;
+        STRING "player";
+        RBRACE;
+      ])
 
 let test_collision_logic _ =
   let code = "on_collision { impulse = magnitude(vel) * 0.5 }" in
-  assert (kinds code = [ ONCOLLISION; LBRACE; IMPULSE; ASSIGN; MAGNITUDE; LPAREN; VEL; RPAREN; STAR; FLOAT 0.5; RBRACE ])
+  assert (
+    kinds code
+    = [
+        ONCOLLISION;
+        LBRACE;
+        IMPULSE;
+        ASSIGN;
+        MAGNITUDE;
+        LPAREN;
+        VEL;
+        RPAREN;
+        STAR;
+        FLOAT 0.5;
+        RBRACE;
+      ])
 
 (* --- Main Test Suite --- *)
 
