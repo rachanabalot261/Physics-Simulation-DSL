@@ -27,7 +27,11 @@ let () =
       print_endline "Program parsed and validated successfully!";
 
       (* Step 4 - check *)
-      let bodies = Checker.body_set prog in
+      (* 1. Get the names as a list for general use if needed *)
+      let _body_list = Checker.body_names prog in
+      (* 2. Get the StringSet.t for the infer function (CRITICAL FIX) *)
+      let bodies_set = Checker.get_body_set prog in 
+      
       let tenv = Hashtbl.create 16 in
 
       let errors =
@@ -35,8 +39,8 @@ let () =
           (fun acc stmt ->
             match stmt with
             | Ast.Assign (_, e) ->
-                (* We use the variables here to satisfy the compiler *)
-                let _ty = Checker.infer tenv bodies e in
+                (* 3. Pass bodies_set (the Set), NOT the list *)
+                let _ty = Checker.infer tenv bodies_set e in
                 acc
             | _ -> acc)
           [] prog.globals
