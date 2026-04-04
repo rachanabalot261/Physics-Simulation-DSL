@@ -27,59 +27,22 @@ let write_output code =
 let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   match e with
   | Float f -> Printf.sprintf "%g" f
+  | Str s -> Printf.sprintf "\"%s\"" s
   | Bool true -> "True"
   | Bool false -> "False"
   | Ident "time" -> "time"
   | Ident name -> name
   | Unary (Neg, e) -> Printf.sprintf "(-%s)" (emit_expr tenv e)
   | Unary (Posv, e) -> emit_expr tenv e
-  | Binary (l, Mul, r) ->
-      let rec is_tuple_expr = function
-        | Tuple _ | BodyField (_, (Pos | Vel)) -> true
-        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
-        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Div, _) -> is_tuple_expr a
-        | _ -> false
-      in
-      if is_tuple_expr r then
-        Printf.sprintf "[_sv * %s for _sv in %s]" (emit_expr tenv l)
-          (emit_expr tenv r)
-      else if is_tuple_expr l then
-        Printf.sprintf "[_sv * %s for _sv in %s]" (emit_expr tenv r)
-          (emit_expr tenv l)
-      else Printf.sprintf "(%s * %s)" (emit_expr tenv l) (emit_expr tenv r)
-  | Binary (l, ((Add | Sub) as op), r) ->
-      let rec is_tuple_expr = function
-        | Tuple _ | BodyField (_, (Pos | Vel)) -> true
-        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
-        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Div, _) -> is_tuple_expr a
-        | _ -> false
-      in
-      let op_s = match op with Add -> "+" | Sub -> "-" | _ -> assert false in
-      if is_tuple_expr l && is_tuple_expr r then
-        Printf.sprintf "[_a %s _b for _a, _b in zip(%s, %s)]" op_s
-          (emit_expr tenv l) (emit_expr tenv r)
-      else
-        Printf.sprintf "(%s %s %s)" (emit_expr tenv l) op_s (emit_expr tenv r)
-  | Binary (l, Div, r) ->
-      let rec is_tuple_expr = function
-        | Tuple _ | BodyField (_, (Pos | Vel)) -> true
-        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
-        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Div, _) -> is_tuple_expr a
-        | _ -> false
-      in
-      let divisor = emit_expr tenv r in
-      let safe_div =
-        Printf.sprintf "(__d := %s, 1/0 if __d == 0 else __d)[1]" divisor
-      in
-      if is_tuple_expr l then
-        Printf.sprintf "[_sv / %s for _sv in %s]" safe_div (emit_expr tenv l)
-      else Printf.sprintf "(%s / %s)" (emit_expr tenv l) safe_div
+  | Magnitude e -> Printf.sprintf "length(%s)" (emit_expr tenv e)
+  | PolarToRec (r, th) ->
+      Printf.sprintf "[%s * math.cos(%s), %s * math.sin(%s)]" (emit_expr tenv r)
+        (emit_expr tenv th) (emit_expr tenv r) (emit_expr tenv th)
+  | RecToPolar (x, y) ->
+      Printf.sprintf "[length([%s, %s]), math.atan2(%s, %s)]" (emit_expr tenv x)
+        (emit_expr tenv y) (emit_expr tenv y) (emit_expr tenv x)
+  | Binary (l, Pow, r) ->
+      Printf.sprintf "(%s ** %s)" (emit_expr tenv l) (emit_expr tenv r)
   | Binary (l, op, r) ->
       let s =
         match op with
@@ -93,6 +56,7 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
         | Le -> "<="
         | Eq -> "=="
         | Ne -> "!="
+        | Pow -> "**"
       in
       Printf.sprintf "(%s %s %s)" (emit_expr tenv l) s (emit_expr tenv r)
   | Logical (l, And, r) ->
@@ -102,16 +66,25 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   | Not e -> Printf.sprintf "(not %s)" (emit_expr tenv e)
   | Tuple (x, y) ->
       Printf.sprintf "[%s, %s]" (emit_expr tenv x) (emit_expr tenv y)
-  | BodyField (e, Mass) -> Printf.sprintf "%s[\"mass\"]" (emit_expr tenv e)
-  | BodyField (e, Pos) -> Printf.sprintf "%s[\"pos\"]" (emit_expr tenv e)
-  | BodyField (e, Vel) -> Printf.sprintf "%s[\"vel\"]" (emit_expr tenv e)
+  | BodyField (e, f) ->
+      let f_s =
+        match f with
+        | Mass -> "mass"
+        | Pos -> "pos"
+        | Vel -> "vel"
+        | Radius -> "radius"
+        | Width -> "width"
+        | Height -> "height"
+        | Force -> "force"
+        | Acceleration -> "accel"
+      in
+      Printf.sprintf "%s[\"%s\"]" (emit_expr tenv e) f_s
   | Component (e, X) -> Printf.sprintf "%s[0]" (emit_expr tenv e)
   | Component (e, Y) -> Printf.sprintf "%s[1]" (emit_expr tenv e)
   | IfExpr (cond, then_e, else_e) ->
       Printf.sprintf "(%s if %s else %s)" (emit_expr tenv then_e)
         (emit_expr tenv cond) (emit_expr tenv else_e)
   | Lambda _ -> failwith "codegen: Lambda should not appear in emit_expr"
-
 (* -------------------------------------------------- *)
 (* emit_header                                        *)
 (* -------------------------------------------------- *)
@@ -149,10 +122,22 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
   match s with
   | Assign (name, e) ->
       emit (Printf.sprintf "%s%s = %s" indent name (emit_expr tenv e))
-  | If (cond, blk) ->
+  | If (cond, blk, else_blk) -> (
       emit (Printf.sprintf "%sif %s:" indent (emit_expr tenv cond));
       if blk = [] then emit (Printf.sprintf "%s    pass" indent)
-      else List.iter (emit_stmt tenv (indent ^ "    ")) blk
+      else List.iter (emit_stmt tenv (indent ^ "    ")) blk;
+      match else_blk with
+      | Some eb ->
+          emit (Printf.sprintf "%selse:" indent);
+          List.iter (emit_stmt tenv (indent ^ "    ")) eb
+      | None -> ())
+  | Print es ->
+      let args = String.concat ", " (List.map (emit_expr tenv) es) in
+      emit (Printf.sprintf "%sprint(%s)" indent args)
+  | ForEach (v, _t, b) ->
+      emit (Printf.sprintf "%sfor %s in bodies:" indent v);
+      List.iter (emit_stmt tenv (indent ^ "    ")) b
+  | Impulse _ | OnCollision _ -> emit (Printf.sprintf "%spass # TODO" indent)
 
 let emit_globals tenv (globals : stmt list) =
   if globals <> [] then begin
@@ -488,7 +473,10 @@ let emit_simulation tenv (r : run) (bodies : body list)
 let generate (prog : program) : unit =
   Buffer.clear buf;
   let tenv : (string, Checker.ty) Hashtbl.t = Hashtbl.create 16 in
+
+  (* This now calls the function we just added *)
   let bodies = Checker.body_set prog in
+
   List.iter
     (function
       | Assign (n, e) -> Hashtbl.replace tenv n (Checker.infer tenv bodies e)
@@ -509,6 +497,10 @@ let generate (prog : program) : unit =
 (* Hardcoded test program                             *)
 (* -------------------------------------------------- *)
 
+(* -------------------------------------------------- *)
+(* Hardcoded test programs                            *)
+(* -------------------------------------------------- *)
+
 let test_program : program =
   {
     window = { width = Float 800.0; height = Float 600.0 };
@@ -522,6 +514,9 @@ let test_program : program =
           pos = Tuple (Float 200.0, Float 100.0);
           vel = Some (Tuple (Float 50.0, Float 0.0));
           shape = Circle (Float 15.0);
+          restitution = Float 1.0;
+          tags = [];
+          properties = [];
         };
         {
           name = "earth";
@@ -530,6 +525,9 @@ let test_program : program =
           pos = Tuple (Float 400.0, Float 400.0);
           vel = None;
           shape = Circle (Float 40.0);
+          restitution = Float 1.0;
+          tags = [];
+          properties = [];
         };
       ];
     forces =
@@ -546,6 +544,7 @@ let test_program : program =
                         Binary (Float 9.8, Mul, BodyField (Ident "b1", Mass)) )
                   ) );
           targets = Some [ "moon" ];
+          target_tags = None;
         };
       ];
     run = { steps = Float 3000.0; dt = Float 0.016; body = [] };
@@ -564,6 +563,9 @@ let test_gravity : program =
           pos = Tuple (Float 400.0, Float 50.0);
           vel = Some (Tuple (Float 0.0, Float 0.0));
           shape = Circle (Float 15.0);
+          restitution = Float 1.0;
+          tags = [];
+          properties = [];
         };
         {
           name = "floor";
@@ -572,6 +574,9 @@ let test_gravity : program =
           pos = Tuple (Float 400.0, Float 570.0);
           vel = None;
           shape = Circle (Float 10.0);
+          restitution = Float 1.0;
+          tags = [];
+          properties = [];
         };
       ];
     forces =
@@ -588,6 +593,7 @@ let test_gravity : program =
                         Binary (Float 9.8, Mul, BodyField (Ident "b1", Mass)) )
                   ) );
           targets = Some [ "ball" ];
+          target_tags = None;
         };
       ];
     run = { steps = Float 3000.0; dt = Float 0.016; body = [] };
@@ -606,6 +612,9 @@ let test_two_balls : program =
           pos = Tuple (Float 100.0, Float 300.0);
           vel = Some (Tuple (Float 80.0, Float 0.0));
           shape = Circle (Float 20.0);
+          restitution = Float 1.0;
+          tags = [];
+          properties = [];
         };
         {
           name = "ball2";
@@ -614,6 +623,9 @@ let test_two_balls : program =
           pos = Tuple (Float 700.0, Float 300.0);
           vel = Some (Tuple (Float 0.0, Float 0.0));
           shape = Circle (Float 20.0);
+          restitution = Float 1.0;
+          tags = [];
+          properties = [];
         };
       ];
     forces =
@@ -630,6 +642,7 @@ let test_two_balls : program =
                         Binary (Float 9.8, Mul, BodyField (Ident "b1", Mass)) )
                   ) );
           targets = None;
+          target_tags = None;
         };
       ];
     run = { steps = Float 3000.0; dt = Float 0.016; body = [] };
@@ -648,6 +661,9 @@ let test_if_condition : program =
           pos = Tuple (Float 400.0, Float 500.0);
           vel = Some (Tuple (Float 0.0, Float 0.0));
           shape = Circle (Float 12.0);
+          restitution = Float 1.0;
+          tags = [];
+          properties = [];
         };
       ];
     forces =
@@ -667,6 +683,7 @@ let test_if_condition : program =
                             Binary (Float 9.8, Mul, BodyField (Ident "b1", Mass))
                           ) ) ) );
           targets = Some [ "rocket" ];
+          target_tags = None;
         };
       ];
     run = { steps = Float 5000.0; dt = Float 0.016; body = [] };
@@ -685,6 +702,9 @@ let test_globals : program =
           pos = Tuple (Float 300.0, Float 100.0);
           vel = Some (Tuple (Float 30.0, Float 0.0));
           shape = Circle (Float 18.0);
+          restitution = Float 1.0;
+          tags = [];
+          properties = [];
         };
         {
           name = "sun";
@@ -693,6 +713,9 @@ let test_globals : program =
           pos = Tuple (Float 400.0, Float 300.0);
           vel = None;
           shape = Circle (Float 35.0);
+          restitution = Float 1.0;
+          tags = [];
+          properties = [];
         };
       ];
     forces =
@@ -710,6 +733,7 @@ let test_globals : program =
                           (Ident "gravity", Mul, BodyField (Ident "b1", Mass))
                       ) ) );
           targets = Some [ "planet" ];
+          target_tags = None;
         };
       ];
     run = { steps = Float 3000.0; dt = Float 0.016; body = [] };
@@ -717,7 +741,3 @@ let test_globals : program =
 
 (* Change this line to switch between tests *)
 let () = generate test_two_balls
-(* let () = generate test_program        *)
-(* let () = generate test_gravity        *)
-(* let () = generate test_if_condition   *)
-(* let () = generate test_globals        *)
