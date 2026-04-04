@@ -1,5 +1,5 @@
 (test
- (name test_my_dsl)
+ (name test_my_tokenizer)
  (libraries my_dsl ounit2))
 (test
  (name test_my_parser)

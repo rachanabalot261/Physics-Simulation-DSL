@@ -19,6 +19,12 @@ type token_kind =
   | TAGS
   | RESTITUTION
   | TIME
+  | FOR_BODY
+  | ON_COLLISION
+  | IMPULSE
+  | MAGNITUDE
+  | POLAR_TO_REC
+  | REC_TO_POLAR
   | ASSIGN
   | AND
   | OR
@@ -33,6 +39,7 @@ type token_kind =
   | MINUS
   | STAR
   | SLASH
+  | CARET
   | GT
   | LT
   | GE
@@ -85,6 +92,7 @@ let rec tokenize chars =
   | '-' :: t -> { kind = MINUS; text = "-"; lit_val = "" } :: tokenize t
   | '*' :: t -> { kind = STAR; text = "*"; lit_val = "" } :: tokenize t
   | '/' :: t -> { kind = SLASH; text = "/"; lit_val = "" } :: tokenize t
+  | '^' :: t -> { kind = CARET; text = "^"; lit_val = "" } :: tokenize t
   | '>' :: t -> { kind = GT; text = ">"; lit_val = "" } :: tokenize t
   | '<' :: t -> { kind = LT; text = "<"; lit_val = "" } :: tokenize t
   | '.' :: t -> { kind = DOT; text = "."; lit_val = "" } :: tokenize t
@@ -153,6 +161,12 @@ let rec tokenize chars =
         | "tags" -> TAGS
         | "restitution" -> RESTITUTION
         | "print" -> PRINT
+        | "for_body" -> FOR_BODY
+        | "on_collision" -> ON_COLLISION
+        | "impulse" -> IMPULSE
+        | "magnitude" -> MAGNITUDE
+        | "polar_to_rec" -> POLAR_TO_REC
+        | "rec_to_polar" -> REC_TO_POLAR
         | _ -> IDENT id
       in
 
@@ -185,6 +199,13 @@ let kind_to_string = function
   | TARGET_TAGS -> "TARGET_TAGS"
   | TAGS -> "TAGS"
   | RESTITUTION -> "RESTITUTION"
+  | FOR_BODY -> "FOR_BODY"
+  | ON_COLLISION -> "ON_COLLISION"
+  | IMPULSE -> "IMPULSE"
+  | MAGNITUDE -> "MAGNITUDE"
+  | POLAR_TO_REC -> "POLAR_TO_REC"
+  | REC_TO_POLAR -> "REC_TO_POLAR"
+  | CARET -> "CARET"
   | PRINT -> "PRINT"
   | EQUALS -> "EQUALS"
   | COMMA -> "COMMA"
