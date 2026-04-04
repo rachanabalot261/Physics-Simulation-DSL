@@ -24,31 +24,35 @@ let write_output code =
 (* emit_expr                                          *)
 (* -------------------------------------------------- *)
 
-let rec emit_expr (e : expr) : string =
+let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   match e with
   | Float f -> Printf.sprintf "%g" f
   | Bool true -> "True"
   | Bool false -> "False"
   | Ident "time" -> "time"
   | Ident name -> name
-  | Unary (Neg, e) -> Printf.sprintf "(-%s)" (emit_expr e)
-  | Unary (Posv, e) -> emit_expr e
+  | Unary (Neg, e) -> Printf.sprintf "(-%s)" (emit_expr tenv e)
+  | Unary (Posv, e) -> emit_expr tenv e
   | Binary (l, Mul, r) ->
       let rec is_tuple_expr = function
         | Tuple _ | BodyField (_, (Pos | Vel)) -> true
+        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
         | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
         | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
         | Binary (a, Div, _) -> is_tuple_expr a
         | _ -> false
       in
       if is_tuple_expr r then
-        Printf.sprintf "[_sv * %s for _sv in %s]" (emit_expr l) (emit_expr r)
+        Printf.sprintf "[_sv * %s for _sv in %s]" (emit_expr tenv l)
+          (emit_expr tenv r)
       else if is_tuple_expr l then
-        Printf.sprintf "[_sv * %s for _sv in %s]" (emit_expr r) (emit_expr l)
-      else Printf.sprintf "(%s * %s)" (emit_expr l) (emit_expr r)
+        Printf.sprintf "[_sv * %s for _sv in %s]" (emit_expr tenv r)
+          (emit_expr tenv l)
+      else Printf.sprintf "(%s * %s)" (emit_expr tenv l) (emit_expr tenv r)
   | Binary (l, ((Add | Sub) as op), r) ->
       let rec is_tuple_expr = function
         | Tuple _ | BodyField (_, (Pos | Vel)) -> true
+        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
         | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
         | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
         | Binary (a, Div, _) -> is_tuple_expr a
@@ -56,23 +60,26 @@ let rec emit_expr (e : expr) : string =
       in
       let op_s = match op with Add -> "+" | Sub -> "-" | _ -> assert false in
       if is_tuple_expr l && is_tuple_expr r then
-        Printf.sprintf "[_a %s _b for _a, _b in zip(%s, %s)]" op_s (emit_expr l)
-          (emit_expr r)
-      else Printf.sprintf "(%s %s %s)" (emit_expr l) op_s (emit_expr r)
+        Printf.sprintf "[_a %s _b for _a, _b in zip(%s, %s)]" op_s
+          (emit_expr tenv l) (emit_expr tenv r)
+      else
+        Printf.sprintf "(%s %s %s)" (emit_expr tenv l) op_s (emit_expr tenv r)
   | Binary (l, Div, r) ->
       let rec is_tuple_expr = function
         | Tuple _ | BodyField (_, (Pos | Vel)) -> true
+        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
         | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
         | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Div, _) -> is_tuple_expr a
         | _ -> false
       in
-      let divisor = emit_expr r in
+      let divisor = emit_expr tenv r in
       let safe_div =
         Printf.sprintf "(__d := %s, 1/0 if __d == 0 else __d)[1]" divisor
       in
       if is_tuple_expr l then
-        Printf.sprintf "[_sv / %s for _sv in %s]" safe_div (emit_expr l)
-      else Printf.sprintf "(%s / %s)" (emit_expr l) safe_div
+        Printf.sprintf "[_sv / %s for _sv in %s]" safe_div (emit_expr tenv l)
+      else Printf.sprintf "(%s / %s)" (emit_expr tenv l) safe_div
   | Binary (l, op, r) ->
       let s =
         match op with
@@ -87,35 +94,36 @@ let rec emit_expr (e : expr) : string =
         | Eq -> "=="
         | Ne -> "!="
       in
-      Printf.sprintf "(%s %s %s)" (emit_expr l) s (emit_expr r)
+      Printf.sprintf "(%s %s %s)" (emit_expr tenv l) s (emit_expr tenv r)
   | Logical (l, And, r) ->
-      Printf.sprintf "(%s and %s)" (emit_expr l) (emit_expr r)
+      Printf.sprintf "(%s and %s)" (emit_expr tenv l) (emit_expr tenv r)
   | Logical (l, Or, r) ->
-      Printf.sprintf "(%s or %s)" (emit_expr l) (emit_expr r)
-  | Not e -> Printf.sprintf "(not %s)" (emit_expr e)
-  | Tuple (x, y) -> Printf.sprintf "[%s, %s]" (emit_expr x) (emit_expr y)
-  | BodyField (e, Mass) -> Printf.sprintf "%s[\"mass\"]" (emit_expr e)
-  | BodyField (e, Pos) -> Printf.sprintf "%s[\"pos\"]" (emit_expr e)
-  | BodyField (e, Vel) -> Printf.sprintf "%s[\"vel\"]" (emit_expr e)
-  | Component (e, X) -> Printf.sprintf "%s[0]" (emit_expr e)
-  | Component (e, Y) -> Printf.sprintf "%s[1]" (emit_expr e)
+      Printf.sprintf "(%s or %s)" (emit_expr tenv l) (emit_expr tenv r)
+  | Not e -> Printf.sprintf "(not %s)" (emit_expr tenv e)
+  | Tuple (x, y) ->
+      Printf.sprintf "[%s, %s]" (emit_expr tenv x) (emit_expr tenv y)
+  | BodyField (e, Mass) -> Printf.sprintf "%s[\"mass\"]" (emit_expr tenv e)
+  | BodyField (e, Pos) -> Printf.sprintf "%s[\"pos\"]" (emit_expr tenv e)
+  | BodyField (e, Vel) -> Printf.sprintf "%s[\"vel\"]" (emit_expr tenv e)
+  | Component (e, X) -> Printf.sprintf "%s[0]" (emit_expr tenv e)
+  | Component (e, Y) -> Printf.sprintf "%s[1]" (emit_expr tenv e)
   | IfExpr (cond, then_e, else_e) ->
-      Printf.sprintf "(%s if %s else %s)" (emit_expr then_e) (emit_expr cond)
-        (emit_expr else_e)
+      Printf.sprintf "(%s if %s else %s)" (emit_expr tenv then_e)
+        (emit_expr tenv cond) (emit_expr tenv else_e)
   | Lambda _ -> failwith "codegen: Lambda should not appear in emit_expr"
 
 (* -------------------------------------------------- *)
 (* emit_header                                        *)
 (* -------------------------------------------------- *)
 
-let emit_header (w : window) =
+let emit_header tenv (w : window) =
   emit "import pygame";
   emit "import sys";
   emit_blank ();
   emit "pygame.init()";
   emit
-    (Printf.sprintf "WIDTH, HEIGHT = %s, %s" (emit_expr w.width)
-       (emit_expr w.height));
+    (Printf.sprintf "WIDTH, HEIGHT = %s, %s" (emit_expr tenv w.width)
+       (emit_expr tenv w.height));
   emit "screen = pygame.display.set_mode((WIDTH, HEIGHT))";
   emit "pygame.display.set_caption(\"PhySim Simulation\")";
   emit "clock  = pygame.time.Clock()";
@@ -137,19 +145,19 @@ let emit_header (w : window) =
 (* emit_stmt and emit_globals                         *)
 (* -------------------------------------------------- *)
 
-let rec emit_stmt (indent : string) (s : stmt) =
+let rec emit_stmt tenv (indent : string) (s : stmt) =
   match s with
   | Assign (name, e) ->
-      emit (Printf.sprintf "%s%s = %s" indent name (emit_expr e))
+      emit (Printf.sprintf "%s%s = %s" indent name (emit_expr tenv e))
   | If (cond, blk) ->
-      emit (Printf.sprintf "%sif %s:" indent (emit_expr cond));
+      emit (Printf.sprintf "%sif %s:" indent (emit_expr tenv cond));
       if blk = [] then emit (Printf.sprintf "%s    pass" indent)
-      else List.iter (emit_stmt (indent ^ "    ")) blk
+      else List.iter (emit_stmt tenv (indent ^ "    ")) blk
 
-let emit_globals (globals : stmt list) =
+let emit_globals tenv (globals : stmt list) =
   if globals <> [] then begin
     emit "# ---- globals ----";
-    List.iter (emit_stmt "") globals;
+    List.iter (emit_stmt tenv "") globals;
     emit_blank ()
   end
 
@@ -157,11 +165,13 @@ let emit_globals (globals : stmt list) =
 (* emit_body                                          *)
 (* -------------------------------------------------- *)
 
-let emit_body (b : body) =
-  let mass_str = match b.mass with Some m -> emit_expr m | None -> "0.0" in
-  let pos_str = emit_expr b.pos in
+let emit_body tenv (b : body) =
+  let mass_str =
+    match b.mass with Some m -> emit_expr tenv m | None -> "0.0"
+  in
+  let pos_str = emit_expr tenv b.pos in
   let vel_str =
-    match b.vel with Some v -> emit_expr v | None -> "[0.0, 0.0]"
+    match b.vel with Some v -> emit_expr tenv v | None -> "[0.0, 0.0]"
   in
   let type_str =
     match b.body_type with Dynamic -> "\"dynamic\"" | Static -> "\"static\""
@@ -171,13 +181,13 @@ let emit_body (b : body) =
     | Circle r ->
         [
           "\"shape\" : \"circle\",";
-          Printf.sprintf "\"radius\" : %s," (emit_expr r);
+          Printf.sprintf "\"radius\" : %s," (emit_expr tenv r);
         ]
     | Rectangle (w, h) ->
         [
           "\"shape\" : \"rectangle\",";
-          Printf.sprintf "\"width\" : %s," (emit_expr w);
-          Printf.sprintf "\"height\" : %s," (emit_expr h);
+          Printf.sprintf "\"width\" : %s," (emit_expr tenv w);
+          Printf.sprintf "\"height\" : %s," (emit_expr tenv h);
         ]
   in
   let label =
@@ -197,7 +207,7 @@ let emit_body (b : body) =
 (* emit_force                                         *)
 (* -------------------------------------------------- *)
 
-let emit_force (i : int) (f : force) =
+let emit_force tenv (i : int) (f : force) =
   let fname = Printf.sprintf "force_%d" i in
   let p1, _p2, body_expr =
     match f.lambda with
@@ -206,7 +216,7 @@ let emit_force (i : int) (f : force) =
   in
   emit (Printf.sprintf "# force function %d" i);
   emit (Printf.sprintf "def %s(%s, time):" fname p1);
-  emit (Printf.sprintf "    return %s" (emit_expr body_expr));
+  emit (Printf.sprintf "    return %s" (emit_expr tenv body_expr));
   emit_blank ();
   (fname, f.targets)
 
@@ -214,13 +224,13 @@ let emit_force (i : int) (f : force) =
 (* emit_simulation — the main while loop              *)
 (* -------------------------------------------------- *)
 
-let emit_simulation (r : run) (bodies : body list)
+let emit_simulation tenv (r : run) (bodies : body list)
     (forces : (string * string list option) list) =
   let dyn = List.filter (fun b -> b.body_type = Dynamic) bodies in
 
   emit "# ---- simulation loop ----";
-  emit (Printf.sprintf "dt    = %s" (emit_expr r.dt));
-  emit (Printf.sprintf "steps = int(%s)" (emit_expr r.steps));
+  emit (Printf.sprintf "dt    = %s" (emit_expr tenv r.dt));
+  emit (Printf.sprintf "steps = int(%s)" (emit_expr tenv r.steps));
   emit "step  = 0";
   emit_blank ();
   emit "running = True";
@@ -427,7 +437,7 @@ let emit_simulation (r : run) (bodies : body list)
   (* run block statements *)
   if r.body <> [] then begin
     emit "    # run block statements";
-    List.iter (emit_stmt "    ") r.body;
+    List.iter (emit_stmt tenv "    ") r.body;
     emit_blank ()
   end;
 
@@ -477,13 +487,20 @@ let emit_simulation (r : run) (bodies : body list)
 
 let generate (prog : program) : unit =
   Buffer.clear buf;
-  emit_header prog.window;
-  emit_globals prog.globals;
+  let tenv : (string, Checker.ty) Hashtbl.t = Hashtbl.create 16 in
+  let bodies = Checker.body_set prog in
+  List.iter
+    (function
+      | Assign (n, e) -> Hashtbl.replace tenv n (Checker.infer tenv bodies e)
+      | _ -> ())
+    prog.globals;
+  emit_header tenv prog.window;
+  emit_globals tenv prog.globals;
   emit "# ---- bodies ----";
-  List.iter emit_body prog.bodies;
+  List.iter (emit_body tenv) prog.bodies;
   emit "# ---- forces ----";
-  let force_info = List.mapi emit_force prog.forces in
-  emit_simulation prog.run prog.bodies force_info;
+  let force_info = List.mapi (emit_force tenv) prog.forces in
+  emit_simulation tenv prog.run prog.bodies force_info;
   let code = get_code () in
   write_output code;
   print_endline "output.py written to generated/output.py"
