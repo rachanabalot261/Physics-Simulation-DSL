@@ -110,6 +110,9 @@ let lookup env bodies x =
   if StringSet.mem x bodies then TBody
   else match Hashtbl.find_opt env x with Some t -> t | None -> TUndefined
 
+let body_set (prog : program) : string list =
+  List.map (fun (b : body) -> b.name) prog.bodies
+
 let rec infer env bodies expr =
   match expr with
   | Float _ -> TNum
