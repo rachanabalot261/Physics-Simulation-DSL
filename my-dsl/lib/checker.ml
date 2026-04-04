@@ -1,123 +1,62 @@
 open Ast
 module StringSet = Set.Make (String)
 
-type ty = TNum | TTuple | TBody | TBool | TUndefined | TUnknown
+(* 1. Added TStr to the type definition *)
+type ty = TNum | TTuple | TBody | TBool | TStr | TUndefined | TUnknown
 
 let string_of_ty = function
   | TNum -> "number"
   | TTuple -> "vector (tuple)"
   | TBody -> "body"
   | TBool -> "boolean"
+  | TStr -> "string"
   | TUndefined -> "undefined"
   | TUnknown -> "unknown"
 
-let reserved_keywords =
-  [
-    (* DSL / simulation internals *)
-    "if";
-    "else";
-    "while";
-    "for";
-    "def";
-    "import";
-    "return";
-    "pygame";
-    "screen";
-    "clock";
-    "event";
-    "display";
-    "draw";
-    (* Python keywords *)
-    "False";
-    "None";
-    "True";
-    "and";
-    "as";
-    "assert";
-    "async";
-    "await";
-    "break";
-    "class";
-    "continue";
-    "del";
-    "elif";
-    "except";
-    "finally";
-    "from";
-    "global";
-    "in";
-    "is";
-    "lambda";
-    "nonlocal";
-    "not";
-    "or";
-    "pass";
-    "raise";
-    "try";
-    "with";
-    "yield";
-    (* Python builtins commonly shadowed *)
-    "print";
-    "len";
-    "range";
-    "type";
-    "list";
-    "dict";
-    "set";
-    "int";
-    "float";
-    "str";
-    "bool";
-    "input";
-    "open";
-    "self";
-    "super";
-    (* pygame-specific names *)
-    "Surface";
-    "Rect";
-    "Color";
-    "sprite";
-    "mixer";
-    "font";
-    "QUIT";
-    "KEYDOWN";
-    "KEYUP";
-    "MOUSEBUTTONDOWN";
-  ]
+let reserved_keywords = [
+    "if"; "else"; "while"; "for"; "def"; "import"; "return"; "pygame"; 
+    "screen"; "clock"; "event"; "display"; "draw"; "False"; "None"; 
+    "True"; "and"; "as"; "assert"; "async"; "await"; "break"; "class"; 
+    "continue"; "del"; "elif"; "except"; "finally"; "from"; "global"; 
+    "in"; "is"; "lambda"; "nonlocal"; "not"; "or"; "pass"; "raise"; 
+    "try"; "with"; "yield"; "print"; "len"; "range"; "type"; "list"; 
+    "dict"; "set"; "int"; "float"; "str"; "bool"; "input"; "open"; 
+    "self"; "super"; "Surface"; "Rect"; "Color"; "sprite"; "mixer"; 
+    "font"; "QUIT"; "KEYDOWN"; "KEYUP"; "MOUSEBUTTONDOWN";
+]
 
-(* helper func *)
 let concat_mapi f lst = List.concat (List.mapi f lst)
 
-(* check if return type is tuple *)
 let rec returns_tuple = function
   | Tuple _ -> true
   | IfExpr (_, t, e) -> returns_tuple t && returns_tuple e
   | _ -> false
 
-(* new defined types *)
 type severity = Error | Warning
 type diagnostic = { severity : severity; msg : string }
 
-(* generate msg *)
 let gen_error str = { severity = Error; msg = str }
 let gen_warn str = { severity = Warning; msg = str }
 
-(* names of defined bodies in prog *)
+(* 2. Cleaned up body_set and body_names logic *)
 let body_names prog = List.map (fun b -> b.name) prog.bodies
-let body_set prog = StringSet.of_list (body_names prog)
+let get_body_set prog = StringSet.of_list (body_names prog)
 
 let lookup env bodies x =
   if StringSet.mem x bodies then TBody
   else match Hashtbl.find_opt env x with Some t -> t | None -> TUndefined
 
-let body_set (prog : program) : string list =
-  List.map (fun (b : body) -> b.name) prog.bodies
-
+(* 3. Fixed infer to be exhaustive and handle Pow correctly *)
 let rec infer env bodies expr =
   match expr with
   | Float _ -> TNum
   | Bool _ -> TBool
+  | Str _ -> TStr
   | Ident x -> lookup env bodies x
+  | Magnitude e -> if infer env bodies e = TTuple then TNum else TUnknown
+  | PolarToRec (e1, e2) | RecToPolar (e1, e2) ->
+        if infer env bodies e1 = TNum && infer env bodies e2 = TNum 
+        then TTuple else TUnknown
   | Tuple (e1, e2) ->
       let t1 = infer env bodies e1 in
       let t2 = infer env bodies e2 in
@@ -127,29 +66,18 @@ let rec infer env bodies expr =
   | Unary (_, e) ->
       let t = infer env bodies e in
       if t = TUndefined then TUndefined else if t = TNum then TNum else TUnknown
-  | Binary (l, op, r) -> (
-      let t1 = infer env bodies l in
-      let t2 = infer env bodies r in
-
-      if t1 = TUndefined || t2 = TUndefined then TUndefined
-      else
-        match op with
-        | Mul ->
-            if t1 = TNum && t2 = TNum then TNum
-            else if (t1 = TNum && t2 = TTuple) || (t1 = TTuple && t2 = TNum)
-            then TTuple
-            else TUnknown
-        | Add | Sub ->
-            if t1 = TNum && t2 = TNum then TNum
-            else if t1 = TTuple && t2 = TTuple then TTuple
-            else TUnknown
-        | Div ->
-            if t1 = TNum && t2 = TNum then TNum
-            else if t1 = TTuple && t2 = TNum then TTuple
-            else TUnknown
-        | Gt | Lt | Ge | Le ->
-            if t1 = TNum && t2 = TNum then TBool else TUnknown
-        | Eq | Ne -> if t1 = t2 then TBool else TUnknown)
+  | Binary (e1, op, e2) ->(
+      let t1 = infer env bodies e1 in
+      let t2 = infer env bodies e2 in
+      match op with
+      | Add | Sub | Mul | Div | Pow -> 
+          if t1 = TNum && t2 = TNum then TNum
+          else if (t1 = TNum && t2 = TTuple) || (t1 = TTuple && t2 = TNum)
+          then TTuple
+          else TUnknown
+      | Gt | Lt | Ge | Le | Eq | Ne -> 
+          if t1 = t2 then TBool else TUnknown
+  )
   | Logical (l, _, r) ->
       let t1 = infer env bodies l in
       let t2 = infer env bodies r in
@@ -158,9 +86,7 @@ let rec infer env bodies expr =
       else TUnknown
   | Not e ->
       let t = infer env bodies e in
-      if t = TUndefined then TUndefined
-      else if t = TBool then TBool
-      else TUnknown
+      if t = TUndefined then TUndefined else if t = TBool then TBool else TUnknown
   | IfExpr (c, t, e) ->
       let tc = infer env bodies c in
       let tt = infer env bodies t in
@@ -170,89 +96,96 @@ let rec infer env bodies expr =
       else TUnknown
   | Component (e, _) ->
       let t = infer env bodies e in
-      if t = TUndefined then TUndefined
-      else if t = TTuple then TNum
-      else TUnknown
+      if t = TUndefined then TUndefined else if t = TTuple then TNum else TUnknown
   | BodyField (e, field) ->
       let t = infer env bodies e in
       if t = TUndefined then TUndefined
       else if t = TBody then
-        match field with Pos | Vel -> TTuple | Mass -> TNum
+        match field with 
+        | Pos | Vel | Force | Acceleration -> TTuple 
+        | Mass | Radius | Width | Height -> TNum
       else TUnknown
   | Lambda _ -> TUnknown
 
-(* cover all ident nodes in expr *)
+(* 4. Fixed free_idents to be exhaustive *)
 let rec free_idents bound expr =
   match expr with
-  | Float _ | Bool _ -> []
+  | Float _ | Bool _ | Str _ -> []
   | Ident s -> if List.mem s bound then [] else [ s ]
-  | Logical (l, _, r) -> free_idents bound l @ free_idents bound r
-  | Not e -> free_idents bound e
-  | Unary (_, e) -> free_idents bound e
-  | Binary (l, _, r) -> free_idents bound l @ free_idents bound r
-  | Tuple (a, b) -> free_idents bound a @ free_idents bound b
-  | BodyField (e, _) -> free_idents bound e
-  | Component (e, _) -> free_idents bound e
+  | Logical (l, _, r) | Binary (l, _, r) | Tuple (l, r) -> 
+      free_idents bound l @ free_idents bound r
+  | Not e | Unary (_, e) | BodyField (e, _) | Component (e, _) | Magnitude e -> 
+      free_idents bound e
+  | PolarToRec (e1, e2) | RecToPolar (e1, e2) -> 
+      free_idents bound e1 @ free_idents bound e2
   | Lambda (p1, p2, body) -> free_idents (p1 :: p2 :: bound) body
   | IfExpr (c, t, e) ->
       free_idents bound c @ free_idents bound t @ free_idents bound e
 
-(* sub-expr *)
 let rec sub_exprs expr =
-  expr
-  ::
-  (match expr with
-  | Binary (l, _, r) | Logical (l, _, r) | Tuple (l, r) ->
+  expr :: (match expr with
+  | Binary (l, _, r) | Logical (l, _, r) | Tuple (l, r) | PolarToRec (l, r) | RecToPolar (l, r) ->
       sub_exprs l @ sub_exprs r
-  | Unary (_, e) | Not e | BodyField (e, _) | Component (e, _) -> sub_exprs e
+  | Unary (_, e) | Not e | BodyField (e, _) | Component (e, _) | Magnitude e -> sub_exprs e
   | IfExpr (c, t, e) -> sub_exprs c @ sub_exprs t @ sub_exprs e
   | Lambda (_, _, body) -> sub_exprs body
   | _ -> [])
 
-(* expr reachable from statement *)
 let rec stmt_exprs = function
   | Assign (_, e) -> [ e ]
-  | If (cond, blk) -> cond :: List.concat_map stmt_exprs blk
+  | Print es -> es
+  | Impulse (e1, e2) -> [e1; e2]
+  | If (cond, blk, else_blk) -> 
+      let e_exprs = match else_blk with Some b -> List.concat_map stmt_exprs b | None -> [] in
+      cond :: (List.concat_map stmt_exprs blk @ e_exprs)
+  | ForEach (_, _, blk) -> List.concat_map stmt_exprs blk
+  | OnCollision (_, _, e_opt, blk) -> 
+      let rest = List.concat_map stmt_exprs blk in
+      (match e_opt with Some e -> e :: rest | None -> rest)
 
-(* all expr in prog *)
 let all_program_exprs prog =
   let body_exprs b =
     (match b.mass with Some e -> sub_exprs e | None -> [])
     @ sub_exprs b.pos
     @ (match b.vel with Some e -> sub_exprs e | None -> [])
-    @
-    match b.shape with
-    | Circle e -> sub_exprs e
-    | Rectangle (w, h) -> sub_exprs w @ sub_exprs h
+    @ (match b.shape with
+       | Circle e -> sub_exprs e
+       | Rectangle (w, h) -> sub_exprs w @ sub_exprs h)
   in
-
   let force_exprs f = sub_exprs f.lambda in
-
   let global_exprs =
-    List.concat_map
-      (fun s -> List.concat_map sub_exprs (stmt_exprs s))
-      prog.globals
+    List.concat_map (fun s -> List.concat_map sub_exprs (stmt_exprs s)) prog.globals
   in
-
   let run_exprs r =
     sub_exprs r.steps @ sub_exprs r.dt
     @ List.concat_map (fun s -> List.concat_map sub_exprs (stmt_exprs s)) r.body
   in
-
   global_exprs
   @ List.concat_map body_exprs prog.bodies
   @ List.concat_map force_exprs prog.forces
   @ run_exprs prog.run
+
+(* div-zero check *)
+let check_div_zero_in_expr expr =
+  List.filter_map
+    (fun e ->
+      match e with
+      | Binary (_, Div, Float 0.0) ->
+          Some (gen_error "Division by zero (literal 0.0) is not allowed")
+      | _ -> None)
+    (sub_exprs expr)
+
+let check_all_div_zero prog =
+  all_program_exprs prog
+  |> List.concat_map check_div_zero_in_expr
+  |> List.sort_uniq compare
 
 let check_expr_in_env env expr context_name =
   free_idents [] expr |> List.sort_uniq compare
   |> List.filter_map (fun id ->
       if List.mem id env then None
       else
-        Some
-          (gen_error
-             (Printf.sprintf "%s: identifier '%s' used before declaration"
-                context_name id)))
+        Some (gen_error (Printf.sprintf "%s: identifier '%s' used before declaration" context_name id)))
 
 let check_globals prog =
   let bodies = body_names prog in
@@ -262,7 +195,7 @@ let check_globals prog =
     | Assign (name, e) :: rest ->
         let errs = check_expr_in_env (env @ bodies) e "global block" in
         errs @ loop (name :: env) rest
-    | If _ :: rest -> loop env rest
+    | _ :: rest -> loop env rest
   in
   loop [] prog.globals
 
@@ -369,7 +302,8 @@ let check_force_lambdas env bodies prog =
 
 (* run block *)
 let check_run_block prog =
-  let bodies = body_set prog in
+  let body_list = body_names prog in
+  let bodies = StringSet.of_list body_list in
 
   let is_known env id = Hashtbl.mem env id || StringSet.mem id bodies in
 
@@ -418,11 +352,10 @@ let check_run_block prog =
 
         let rest_errs, final_env = check_stmts new_env rest in
         (name_err @ undef_errs @ type_err @ rest_errs, final_env)
-    | If (cond, block) :: rest ->
+    | If (cond, block, else_blk) :: rest -> (* Added the 3rd argument 'else_blk' *)
         let cond_undef_errs = check_expr env cond in
         let t_cond = infer env bodies cond in
 
-        (* 4. Only check for "Boolean" if the variables actually existed *)
         let cond_type_err =
           if cond_undef_errs = [] && t_cond <> TBool && t_cond <> TUndefined
           then [ gen_error "run block: if condition must be boolean" ]
@@ -435,12 +368,19 @@ let check_run_block prog =
           | _ -> []
         in
 
-        (* Check internal block (scoped) and rest of program *)
-        let block_errs, _ = check_stmts (Hashtbl.copy env) block in
+        (* Check 'then' block, 'else' block (if it exists), and then the rest *)
+        let then_errs, _ = check_stmts (Hashtbl.copy env) block in
+        let else_errs = match else_blk with
+          | Some b -> fst (check_stmts (Hashtbl.copy env) b)
+          | None -> []
+        in
         let rest_errs, final_env = check_stmts env rest in
 
-        ( cond_undef_errs @ cond_type_err @ type_warn @ block_errs @ rest_errs,
+        ( cond_undef_errs @ cond_type_err @ type_warn @ then_errs @ else_errs @ rest_errs,
           final_env )
+    | (Print _ | ForEach _ | Impulse _ | OnCollision _) :: rest ->
+        let rest_errs, final_env = check_stmts env rest in
+        (rest_errs, final_env)
   in
 
   (* Initialize with globals and built-ins *)
@@ -453,21 +393,6 @@ let check_run_block prog =
 
   let errs, _ = check_stmts env prog.run.body in
   errs
-
-(* div-zero check *)
-let check_div_zero_in_expr expr =
-  List.filter_map
-    (fun e ->
-      match e with
-      | Binary (_, Div, Float 0.0) ->
-          Some (gen_error "Division by zero (literal 0.0) is not allowed")
-      | _ -> None)
-    (sub_exprs expr)
-
-let check_all_div_zero prog =
-  all_program_exprs prog
-  |> List.concat_map check_div_zero_in_expr
-  |> List.sort_uniq compare
 
 (* window check *)
 let check_window prog =
@@ -634,26 +559,30 @@ let check_global_reserved prog =
 
 (* all checks *)
 let analyse prog =
-  let bodies = body_set prog in
+  let bodies_set = get_body_set prog in 
+  
   let env : (string, ty) Hashtbl.t = Hashtbl.create 32 in
 
   (* initialize globals *)
   List.iter
     (function
       | Assign (x, e) ->
-          let t = infer env bodies e in
+          (* Use bodies_set here, not body_list *)
+          let t = infer env bodies_set e in 
           Hashtbl.replace env x t
       | _ -> ())
     prog.globals;
+
   let global_type_errors =
     List.concat_map
       (function
         | Assign (x, e) ->
             let undef = check_expr_in_env (get_global_scope prog) e "global" in
 
-            if undef <> [] then undef (* 🔥 stop here if undefined identifiers *)
+            if undef <> [] then undef 
             else
-              let t = infer env bodies e in
+              (* Use bodies_set here as well *)
+              let t = infer env bodies_set e in 
               Hashtbl.replace env x t;
               if t = TUnknown then
                 [
@@ -664,7 +593,7 @@ let analyse prog =
         | _ -> [])
       prog.globals
   in
-
+  (* ... rest of your checks ... *)
   let checks =
     [
       check_window;
@@ -672,12 +601,12 @@ let analyse prog =
       check_no_forces;
       (fun _ -> global_type_errors);
       check_body_scopes;
-      (fun p -> check_force_lambdas env bodies p);
+      (fun p -> check_force_lambdas env bodies_set p); (* Changed to bodies_set *)
       check_force_targets;
       check_duplicate_bodies;
-      (fun p -> check_shape_dims env bodies p);
-      (fun p -> check_body_mass env bodies p);
-      (fun p -> check_body_vectors env bodies p);
+      (fun p -> check_shape_dims env bodies_set p);   (* Changed to bodies_set *)
+      (fun p -> check_body_mass env bodies_set p);   (* Changed to bodies_set *)
+      (fun p -> check_body_vectors env bodies_set p); (* Changed to bodies_set *)
       check_run_params;
       check_run_block;
       check_all_div_zero;
