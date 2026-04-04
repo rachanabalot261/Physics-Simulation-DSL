@@ -33,6 +33,46 @@ let rec emit_expr (e : expr) : string =
   | Ident name -> name
   | Unary (Neg, e) -> Printf.sprintf "(-%s)" (emit_expr e)
   | Unary (Posv, e) -> emit_expr e
+  | Binary (l, Mul, r) ->
+      let rec is_tuple_expr = function
+        | Tuple _ | BodyField (_, (Pos | Vel)) -> true
+        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Div, _) -> is_tuple_expr a
+        | _ -> false
+      in
+      if is_tuple_expr r then
+        Printf.sprintf "[_sv * %s for _sv in %s]" (emit_expr l) (emit_expr r)
+      else if is_tuple_expr l then
+        Printf.sprintf "[_sv * %s for _sv in %s]" (emit_expr r) (emit_expr l)
+      else Printf.sprintf "(%s * %s)" (emit_expr l) (emit_expr r)
+  | Binary (l, ((Add | Sub) as op), r) ->
+      let rec is_tuple_expr = function
+        | Tuple _ | BodyField (_, (Pos | Vel)) -> true
+        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Div, _) -> is_tuple_expr a
+        | _ -> false
+      in
+      let op_s = match op with Add -> "+" | Sub -> "-" | _ -> assert false in
+      if is_tuple_expr l && is_tuple_expr r then
+        Printf.sprintf "[_a %s _b for _a, _b in zip(%s, %s)]" op_s (emit_expr l)
+          (emit_expr r)
+      else Printf.sprintf "(%s %s %s)" (emit_expr l) op_s (emit_expr r)
+  | Binary (l, Div, r) ->
+      let rec is_tuple_expr = function
+        | Tuple _ | BodyField (_, (Pos | Vel)) -> true
+        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+        | _ -> false
+      in
+      let divisor = emit_expr r in
+      let safe_div =
+        Printf.sprintf "(__d := %s, 1/0 if __d == 0 else __d)[1]" divisor
+      in
+      if is_tuple_expr l then
+        Printf.sprintf "[_sv / %s for _sv in %s]" safe_div (emit_expr l)
+      else Printf.sprintf "(%s / %s)" (emit_expr l) safe_div
   | Binary (l, op, r) ->
       let s =
         match op with

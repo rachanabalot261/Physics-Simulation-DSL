@@ -131,8 +131,19 @@ let rec infer env bodies expr =
       if t1 = TUndefined || t2 = TUndefined then TUndefined
       else
         match op with
-        | Add | Sub | Mul | Div ->
-            if t1 = TNum && t2 = TNum then TNum else TUnknown
+        | Mul ->
+            if t1 = TNum && t2 = TNum then TNum
+            else if (t1 = TNum && t2 = TTuple) || (t1 = TTuple && t2 = TNum)
+            then TTuple
+            else TUnknown
+        | Add | Sub ->
+            if t1 = TNum && t2 = TNum then TNum
+            else if t1 = TTuple && t2 = TTuple then TTuple
+            else TUnknown
+        | Div ->
+            if t1 = TNum && t2 = TNum then TNum
+            else if t1 = TTuple && t2 = TNum then TTuple
+            else TUnknown
         | Gt | Lt | Ge | Le ->
             if t1 = TNum && t2 = TNum then TBool else TUnknown
         | Eq | Ne -> if t1 = t2 then TBool else TUnknown)
