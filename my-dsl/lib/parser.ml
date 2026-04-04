@@ -1,6 +1,5 @@
 open Tokenizer
 open Ast
-open My_utils
 
 exception ParseError of string
 
