@@ -1,7 +1,7 @@
 (* -------------------------------------------------- *)
 (* Binary operators                                   *)
 (* -------------------------------------------------- *)
-type binop = Add | Sub | Mul | Div | Gt | Lt | Ge | Le | Eq | Ne
+type binop = Add | Sub | Mul | Div | Gt | Lt | Ge | Le | Eq | Ne | Pow
 
 (* -------------------------------------------------- *)
 (* Unary operators                                    *)
@@ -50,6 +50,7 @@ type expr =
   | Lambda of string * string * expr
   | PolarToRec of expr * expr
   | RecToPolar of expr * expr
+  | Magnitude of expr
 
 (* -------------------------------------------------- *)
 (* Shapes                                             *)
