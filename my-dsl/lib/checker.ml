@@ -647,7 +647,8 @@ let check_body_scopes prog =
         | Circle r -> check r
         | Rectangle (w, h) -> check w @ check h
       in
-      mass_err @ pos_err @ vel_err @ shape_err)
+      let rest_err = check b.restitution in
+      mass_err @ pos_err @ vel_err @ shape_err @ rest_err)
     prog.bodies
 
 (* mass checks *)
@@ -683,7 +684,31 @@ let check_body_mass env bodies prog =
           ]
       | Static, None -> [])
     prog.bodies
-(* Get all names available in the global scope *)
+
+let check_body_restitution env bodies prog =
+  List.concat_map
+    (fun b ->
+      let t = infer env bodies prog b.restitution in
+
+      if t = TUndefined then [] (* bypass like others *)
+
+      else if t <> TNum then
+        [
+          gen_error
+            (Printf.sprintf
+               "Body '%s': restitution must be numeric" b.name);
+        ]
+
+      else
+        match b.restitution with
+        | Float r when r < 0.0 || r > 1.0 ->
+            [
+              gen_error
+                (Printf.sprintf
+                   "Body '%s': restitution must be between 0 and 1" b.name);
+            ]
+        | _ -> [])
+    prog.bodies
 
 (* check pos and vel are flat 2D float tuples *)
 let check_body_vectors env bodies prog =
@@ -807,6 +832,7 @@ let analyse prog =
       check_body_field_access;
       (* Changed to bodies_set *)
       (fun p -> check_body_mass env bodies_set p);
+      (fun p -> check_body_restitution env bodies_set p);
       (* Changed to bodies_set *)
       (fun p -> check_body_vectors env bodies_set p);
       (* Changed to bodies_set *)

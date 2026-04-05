@@ -297,6 +297,7 @@ let emit_body tenv (b : body) =
   emit (Printf.sprintf "    \"type\"   : %s," type_str);
   emit "    \"force\"  : [0.0, 0.0],";
   emit "    \"accel\"  : [0.0, 0.0],";
+  emit (Printf.sprintf "    \"restitution\" : %s," (emit_expr tenv b.restitution));
   List.iter (fun line -> emit ("    " ^ line)) shape_lines;
   emit "}";
   emit_blank ()
@@ -416,6 +417,7 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit "        for _j in range(_i+1, len(_bodies)):";
   emit "            _b1 = _bodies[_i]";
   emit "            _b2 = _bodies[_j]";
+  emit "            _e=(_b1[\"restitution\"]+_b2[\"restitution\"])/2";
   emit
     "            if _b1[\"type\"] == \"static\" and _b2[\"type\"] == \
      \"static\":";
@@ -456,9 +458,9 @@ let emit_simulation tenv (r : run) (bodies : body list)
     "                        _m2 = _b2[\"mass\"] if _b2[\"type\"] == \
      \"dynamic\" else 1e12";
   emit
-    "                        _nv1 = (_v1n*(_m1-_m2) + 2*_m2*_v2n) / (_m1+_m2)";
+    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / (_m1+_m2)";
   emit
-    "                        _nv2 = (_v2n*(_m2-_m1) + 2*_m1*_v1n) / (_m1+_m2)";
+    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / (_m1+_m2)";
   emit "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx";
   emit "                        _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
   emit "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx";
@@ -499,9 +501,9 @@ let emit_simulation tenv (r : run) (bodies : body list)
      \"dynamic\" else 1e12, _b2[\"mass\"] if _b2[\"type\"] == \"dynamic\" else \
      1e12)";
   emit
-    "                        _nv1 = (_v1n*(_m1-_m2) + 2*_m2*_v2n) / (_m1+_m2)";
+    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / (_m1+_m2)";
   emit
-    "                        _nv2 = (_v2n*(_m2-_m1) + 2*_m1*_v1n) / (_m1+_m2)";
+    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / (_m1+_m2)";
   emit "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx";
   emit "                        _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
   emit "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx";
@@ -549,9 +551,9 @@ let emit_simulation tenv (r : run) (bodies : body list)
      \"dynamic\" else 1e12, _b2[\"mass\"] if _b2[\"type\"] == \"dynamic\" else \
      1e12)";
   emit
-    "                        _nv1 = (_v1n*(_m1-_m2) + 2*_m2*_v2n) / (_m1+_m2)";
+    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / (_m1+_m2)";
   emit
-    "                        _nv2 = (_v2n*(_m2-_m1) + 2*_m1*_v1n) / (_m1+_m2)";
+    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / (_m1+_m2)";
   emit
     "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx; \
      _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
