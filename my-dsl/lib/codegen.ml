@@ -135,7 +135,7 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
       let args = String.concat ", " (List.map (emit_expr tenv) es) in
       emit (Printf.sprintf "%sprint(%s)" indent args)
   | ForEach (v, cond_opt, b) ->
-    emit (Printf.sprintf "%sfor %s in bodies:" indent v);
+    emit (Printf.sprintf "%sfor %s in _bodies:" indent v);
     (match cond_opt with
     | None ->
         List.iter (emit_stmt tenv (indent ^ "    ")) b
@@ -152,9 +152,6 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
     emit (Printf.sprintf "%s    %s[\"vel\"][1] += %s[1]" indent bname vec)
 
   | OnCollision (v1, v2, cond_opt, blk) ->
-    (* This is handled inside emit_simulation's collision loop;
-       here we only emit it when called from the run-block context,
-       which shouldn't happen — but guard gracefully *)
     emit (Printf.sprintf "%s# on_collision handler (v1=%s v2=%s)" indent v1 v2);
     (match cond_opt with
     | None ->
@@ -162,11 +159,9 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
     | Some cond ->
         let inner = indent ^ "    " in
         emit (Printf.sprintf "%sif %s:" indent
-                (emit_expr tenv cond
-                 |> (fun s ->
-                       (* cond references v1/v2 as free vars — they're already
-                          in scope at this call site *)
-                       s)));
+          (emit_expr tenv cond
+            |> (fun s ->
+                  s)));
         List.iter (emit_stmt tenv (inner ^ "    ")) blk)
 
 let emit_globals tenv (globals : stmt list) =
