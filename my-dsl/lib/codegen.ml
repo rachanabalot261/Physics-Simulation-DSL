@@ -112,6 +112,12 @@ let emit_header tenv (w : window) =
   emit "def normalize(v):";
   emit "    l = length(v)";
   emit "    return [0,0] if l == 0 else [v[0]/l, v[1]/l]";
+  emit "def _fmt(v):";
+  emit "    if isinstance(v, float) or isinstance(v, int):";
+  emit "        return f'{float(v):.3f}'";
+  emit "    if isinstance(v, list) and len(v) == 2:";
+  emit "        return f'[{float(v[0]):.3f}, {float(v[1]):.3f}]'";
+  emit "    return v";
   emit_blank ()
 
 (* -------------------------------------------------- *)
@@ -132,7 +138,8 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
           List.iter (emit_stmt tenv (indent ^ "    ")) eb
       | None -> ())
   | Print es ->
-      let args = String.concat ", " (List.map (emit_expr tenv) es) in
+      let format_arg e = Printf.sprintf "_fmt(%s)" (emit_expr tenv e) in
+      let args = String.concat ", " (List.map format_arg es) in
       emit (Printf.sprintf "%sprint(%s)" indent args)
   | ForEach (v, cond_opt, b) ->
     emit (Printf.sprintf "%sfor %s in _bodies:" indent v);
