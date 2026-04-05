@@ -32,17 +32,99 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   | Bool false -> "False"
   | Ident "time" -> "time"
   | Ident name -> name
-  | Unary (Neg, e) -> Printf.sprintf "(-%s)" (emit_expr tenv e)
-  | Unary (Posv, e) -> emit_expr tenv e
-  | Magnitude e -> Printf.sprintf "length(%s)" (emit_expr tenv e)
+
+  (* ---------- UNARY ---------- *)
+  | Unary (Neg, e) ->
+      Printf.sprintf "(-(%s))" (emit_expr tenv e)
+  | Unary (Posv, e) ->
+      Printf.sprintf "(%s)" (emit_expr tenv e)
+
+  | Not e ->
+      Printf.sprintf "(not (%s))" (emit_expr tenv e)
+
+  (* ---------- FUNCTIONS ---------- *)
+  | Magnitude e ->
+      Printf.sprintf "(length(%s))" (emit_expr tenv e)
+
   | PolarToRec (r, th) ->
-      Printf.sprintf "[%s * math.cos(%s), %s * math.sin(%s)]" (emit_expr tenv r)
-        (emit_expr tenv th) (emit_expr tenv r) (emit_expr tenv th)
+      Printf.sprintf
+        "[(%s) * math.cos((%s)), (%s) * math.sin((%s))]"
+        (emit_expr tenv r)
+        (emit_expr tenv th)
+        (emit_expr tenv r)
+        (emit_expr tenv th)
+
   | RecToPolar (x, y) ->
-      Printf.sprintf "[length([%s, %s]), math.atan2(%s, %s)]" (emit_expr tenv x)
-        (emit_expr tenv y) (emit_expr tenv y) (emit_expr tenv x)
-  | Binary (l, Pow, r) ->
-      Printf.sprintf "(%s ** %s)" (emit_expr tenv l) (emit_expr tenv r)
+      Printf.sprintf
+        "[(length([(%s), (%s)])), math.atan2((%s), (%s))]"
+        (emit_expr tenv x)
+        (emit_expr tenv y)
+        (emit_expr tenv y)
+        (emit_expr tenv x)
+
+  (* ---------- TUPLE DETECTION ---------- *)
+  | Binary (l, Mul, r) ->
+      let rec is_tuple_expr = function
+        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
+        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
+        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Div, _) -> is_tuple_expr a
+        | _ -> false
+      in
+      if is_tuple_expr r then
+        Printf.sprintf "[_sv * (%s) for _sv in (%s)]"
+          (emit_expr tenv l)
+          (emit_expr tenv r)
+      else if is_tuple_expr l then
+        Printf.sprintf "[_sv * (%s) for _sv in (%s)]"
+          (emit_expr tenv r)
+          (emit_expr tenv l)
+      else
+        Printf.sprintf "((%s) * (%s))"
+          (emit_expr tenv l)
+          (emit_expr tenv r)
+
+  | Binary (l, ((Add | Sub) as op), r) ->
+      let rec is_tuple_expr = function
+        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
+        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
+        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Div, _) -> is_tuple_expr a
+        | _ -> false
+      in
+      let op_s = match op with Add -> "+" | Sub -> "-" | _ -> assert false in
+      if is_tuple_expr l && is_tuple_expr r then
+        Printf.sprintf "[_a %s _b for _a, _b in zip((%s), (%s))]"
+          op_s
+          (emit_expr tenv l)
+          (emit_expr tenv r)
+      else
+        Printf.sprintf "((%s) %s (%s))"
+          (emit_expr tenv l)
+          op_s
+          (emit_expr tenv r)
+
+  | Binary (l, Div, r) ->
+      let rec is_tuple_expr = function
+        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
+        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
+        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Div, _) -> is_tuple_expr a
+        | _ -> false
+      in
+      if is_tuple_expr l then
+        Printf.sprintf "[_sv / (%s) for _sv in (%s)]"
+          (emit_expr tenv r)
+          (emit_expr tenv l)
+      else
+        Printf.sprintf "((%s) / (%s))"
+          (emit_expr tenv l)
+          (emit_expr tenv r)
+
+  (* ---------- OTHER BINOPS ---------- *)
   | Binary (l, op, r) ->
       let s =
         match op with
@@ -58,14 +140,29 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
         | Ne -> "!="
         | Pow -> "**"
       in
-      Printf.sprintf "(%s %s %s)" (emit_expr tenv l) s (emit_expr tenv r)
+      Printf.sprintf "((%s) %s (%s))"
+        (emit_expr tenv l)
+        s
+        (emit_expr tenv r)
+
+  (* ---------- LOGICAL ---------- *)
   | Logical (l, And, r) ->
-      Printf.sprintf "(%s and %s)" (emit_expr tenv l) (emit_expr tenv r)
+      Printf.sprintf "((%s) and (%s))"
+        (emit_expr tenv l)
+        (emit_expr tenv r)
+
   | Logical (l, Or, r) ->
-      Printf.sprintf "(%s or %s)" (emit_expr tenv l) (emit_expr tenv r)
-  | Not e -> Printf.sprintf "(not %s)" (emit_expr tenv e)
+      Printf.sprintf "((%s) or (%s))"
+        (emit_expr tenv l)
+        (emit_expr tenv r)
+
+  (* ---------- TUPLE ---------- *)
   | Tuple (x, y) ->
-      Printf.sprintf "[%s, %s]" (emit_expr tenv x) (emit_expr tenv y)
+      Printf.sprintf "[(%s), (%s)]"
+        (emit_expr tenv x)
+        (emit_expr tenv y)
+
+  (* ---------- BODY FIELD ---------- *)
   | BodyField (e, f) ->
       let f_s =
         match f with
@@ -78,19 +175,33 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
         | Force -> "force"
         | Acceleration -> "accel"
       in
-      Printf.sprintf "%s[\"%s\"]" (emit_expr tenv e) f_s
-  | Component (e, X) -> Printf.sprintf "%s[0]" (emit_expr tenv e)
-  | Component (e, Y) -> Printf.sprintf "%s[1]" (emit_expr tenv e)
+      Printf.sprintf "((%s)[\"%s\"])"
+        (emit_expr tenv e)
+        f_s
+
+  (* ---------- COMPONENT ---------- *)
+  | Component (e, X) ->
+      Printf.sprintf "((%s)[0])" (emit_expr tenv e)
+
+  | Component (e, Y) ->
+      Printf.sprintf "((%s)[1])" (emit_expr tenv e)
+
+  (* ---------- IF EXPRESSION ---------- *)
   | IfExpr (cond, then_e, else_e) ->
-      Printf.sprintf "(%s if %s else %s)" (emit_expr tenv then_e)
-        (emit_expr tenv cond) (emit_expr tenv else_e)
-  | Lambda _ -> failwith "codegen: Lambda should not appear in emit_expr"
+      Printf.sprintf "((%s) if (%s) else (%s))"
+        (emit_expr tenv then_e)
+        (emit_expr tenv cond)
+        (emit_expr tenv else_e)
+
+  | Lambda _ ->
+      failwith "codegen: Lambda should not appear in emit_expr"
 (* -------------------------------------------------- *)
 (* emit_header                                        *)
 (* -------------------------------------------------- *)
 
 let emit_header tenv (w : window) =
   emit "import pygame";
+  emit "import math";
   emit "import sys";
   emit_blank ();
   emit "pygame.init()";
@@ -184,6 +295,8 @@ let emit_body tenv (b : body) =
   emit (Printf.sprintf "    \"pos\"    : %s," pos_str);
   emit (Printf.sprintf "    \"vel\"    : %s," vel_str);
   emit (Printf.sprintf "    \"type\"   : %s," type_str);
+  emit "    \"force\"  : [0.0, 0.0],";
+  emit "    \"accel\"  : [0.0, 0.0],";
   List.iter (fun line -> emit ("    " ^ line)) shape_lines;
   emit "}";
   emit_blank ()
@@ -232,6 +345,12 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit_blank ();
 
   (* apply forces *)
+  emit "    # reset forces";
+  List.iter (fun b ->
+    emit (Printf.sprintf "    %s[\"force\"] = [0.0, 0.0]" b.name)
+  ) bodies;
+  emit_blank ();
+
   emit "    # apply forces";
   List.iter
     (fun (fname, targets) ->
@@ -243,15 +362,37 @@ let emit_simulation tenv (r : run) (bodies : body list)
       List.iter
         (fun bname ->
           emit (Printf.sprintf "    fx, fy = %s(%s, time)" fname bname);
+
+          (* accumulate force *)
           emit (Printf.sprintf "    if %s[\"type\"] == \"dynamic\":" bname);
-          emit
-            (Printf.sprintf "        %s[\"vel\"][0] += (fx / %s[\"mass\"]) * dt"
-               bname bname);
-          emit
-            (Printf.sprintf "        %s[\"vel\"][1] += (fy / %s[\"mass\"]) * dt"
-               bname bname))
+          emit (Printf.sprintf "        %s[\"force\"][0] += fx" bname);
+          emit (Printf.sprintf "        %s[\"force\"][1] += fy" bname);
+        )
         target_names)
     forces;
+  emit_blank ();
+
+  emit "    # compute acceleration";
+  List.iter (fun b ->
+    emit (Printf.sprintf "    if %s[\"type\"] == \"dynamic\":" b.name);
+    emit (Printf.sprintf
+      "        %s[\"accel\"][0] = %s[\"force\"][0] / %s[\"mass\"]"
+      b.name b.name b.name);
+    emit (Printf.sprintf
+      "        %s[\"accel\"][1] = %s[\"force\"][1] / %s[\"mass\"]"
+      b.name b.name b.name);
+  ) dyn;
+  emit_blank ();
+
+  emit "    # update velocity";
+  List.iter (fun b ->
+    emit (Printf.sprintf
+      "    %s[\"vel\"][0] += %s[\"accel\"][0] * dt"
+      b.name b.name);
+    emit (Printf.sprintf
+      "    %s[\"vel\"][1] += %s[\"accel\"][1] * dt"
+      b.name b.name);
+  ) dyn;
   emit_blank ();
 
   (* update positions *)
@@ -481,7 +622,7 @@ let generate (prog : program) : unit =
   List.iter
     (function
       | Assign (n, e) ->
-          Hashtbl.replace tenv n (Checker.infer tenv bodies_set e)
+          Hashtbl.replace tenv n (Checker.infer tenv bodies_set prog e)
       | _ -> ())
     prog.globals;
 
