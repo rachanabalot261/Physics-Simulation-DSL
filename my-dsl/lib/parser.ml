@@ -304,6 +304,16 @@ let rec parse_stmt ps =
       let e2 = parse_expr ps in
       ignore (expect ps RPAREN);
       Impulse (e1, e2)
+  | ONCOLLISION ->
+      ignore (advance ps);
+      let v1 = expect_ident ps in
+      ignore (expect ps COMMA);
+      let v2 = expect_ident ps in
+      let tag = if check ps LPAREN then Some (parse_expr ps) else None in
+      ignore (expect ps LBRACE);
+      let b = parse_block ps in
+      ignore (expect ps RBRACE);
+      OnCollision (v1, v2, tag, b)
   | IDENT n ->
       ignore (advance ps);
       ignore (expect ps ASSIGN);
