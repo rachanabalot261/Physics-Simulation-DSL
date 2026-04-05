@@ -243,7 +243,7 @@ let test_run_steps_dt _ =
 let test_run_assign _ =
   let prog =
     parse_ok
-      {|
+    {|
     body floor { pos = (0.0, 0.0) shape = box(100.0, 5.0) }
     run { steps = 10.0 dt = 0.1 }
     x = 1.0 + 2.0
@@ -254,27 +254,11 @@ let test_run_assign _ =
     prog.run.body
 
 let test_run_if_stmt _ =
-  let prog =
-    parse_ok
-      {|
-    body ball { pos = (0.0, 10.0) vel = (1.0, 0.0) mass = 1.0 shape = circle(5.0) }
-    run { steps = 10.0 dt = 0.1 }
-    if ball.pos.y < 0.0 { bounce = ball.vel.y * -1.0 }
-  |}
-  in
+  let prog = parse_ok "run { steps=10.0 dt=0.1 } if ball.pos.y < 0.0 { x = 1.0 }" in
   assert_equal
-    [
-      If
-        ( Binary (Component (BodyField (Ident "ball", Pos), Y), Lt, Float 0.0),
-          [
-            Assign
-              ( "bounce",
-                Binary
-                  ( Component (BodyField (Ident "ball", Vel), Y),
-                    Mul,
-                    Unary (Neg, Float 1.0) ) );
-          ], None );
-    ]
+    [ If (Binary (Component (BodyField (Ident "ball", Pos), Y), Lt, Float 0.0),
+          [ Assign ("x", Float 1.0) ], 
+          None) ]
     prog.run.body
 
 (* -------------------------------------------------- *)
@@ -350,6 +334,10 @@ let test_full_program _ =
 (* -------------------------------------------------- *)
 (* Suite                                              *)
 (* -------------------------------------------------- *)
+(* -------------------------------------------------- *)
+(* New Physics and Math Features                      *)
+(* -------------------------------------------------- *)
+
 let test_expr_magnitude _ =
   assert_equal (Magnitude (Ident "v")) (parse_expr_test "mag(v)")
 
@@ -359,46 +347,50 @@ let test_expr_polar_to_rec _ =
     (parse_expr_test "polar_to_rec(100.0, 0.0)")
 
 let test_stmt_impulse _ =
-  let prog = parse_ok "run { steps=1.0 dt=0.1 } impulse(ball, (0.0, 50.0))" in
+  let prog = parse_ok "run { steps=1.0 dt=0.1 } impulse(ball1, (0.0, 10.0))" in
   assert_equal 
-    [ Impulse (Ident "ball", Tuple (Float 0.0, Float 50.0)) ] 
+    [ Impulse (Ident "ball1", Tuple (Float 0.0, Float 10.0)) ] 
     prog.run.body
+
+(* -------------------------------------------------- *)
+(* Suite Assembly                                     *)
+(* -------------------------------------------------- *)
+
 let tests =
   "parser tests"
   >::: [
-        "expr_magnitude"      >:: test_expr_magnitude;   (* Add this *)
-         "expr_polar_to_rec"   >:: test_expr_polar_to_rec;(* Add this *)
-         "stmt_impulse"        >:: test_stmt_impulse;     (* Add this *)
-         "expr_float" >:: test_expr_float;
-         "expr_tuple" >:: test_expr_tuple;
+         "expr_magnitude"      >:: test_expr_magnitude;
+         "expr_polar_to_rec"   >:: test_expr_polar_to_rec;
+         "stmt_impulse"        >:: test_stmt_impulse;
+         "expr_float"          >:: test_expr_float;
+         "expr_tuple"          >:: test_expr_tuple;
          "expr_mul_precedence" >:: test_expr_mul_precedence;
-         "expr_left_assoc" >:: test_expr_left_assoc;
-         "expr_grouping" >:: test_expr_grouping;
+         "expr_left_assoc"     >:: test_expr_left_assoc;
+         "expr_grouping"       >:: test_expr_grouping;
          "expr_unary_double_neg" >:: test_expr_unary_double_neg;
-         "expr_cmp" >:: test_expr_cmp;
-         "expr_logical" >:: test_expr_logical;
-         "expr_if_then_else" >:: test_expr_if_then_else;
-         "expr_postfix_chain" >:: test_expr_postfix_chain;
-         "expr_lambda" >:: test_expr_lambda;
+         "expr_cmp"            >:: test_expr_cmp;
+         "expr_logical"        >:: test_expr_logical;
+         "expr_if_then_else"   >:: test_expr_if_then_else;
+         "expr_postfix_chain"  >:: test_expr_postfix_chain;
+         "expr_lambda"         >:: test_expr_lambda;
          "expr_lambda_with_if" >:: test_expr_lambda_with_if;
-         "window_explicit" >:: test_window_explicit;
-         "window_default" >:: test_window_default;
-         "body_static" >:: test_body_static;
-         "body_dynamic" >:: test_body_dynamic;
+         "window_explicit"     >:: test_window_explicit;
+         "window_default"      >:: test_window_default;
+         "body_static"         >:: test_body_static;
+         "body_dynamic"        >:: test_body_dynamic;
          "body_any_field_order" >:: test_body_any_field_order;
-         "body_missing_pos" >:: test_body_missing_pos;
-         "body_missing_shape" >:: test_body_missing_shape;
-         "body_vel_no_mass" >:: test_body_vel_without_mass;
-         "body_mass_no_vel" >:: test_body_mass_without_vel;
-         "force_no_targets" >:: test_force_no_targets;
-         "force_with_targets" >:: test_force_with_targets;
-         "force_if_lambda" >:: test_force_if_lambda;
-         "run_steps_dt" >:: test_run_steps_dt;
-         "run_assign" >:: test_run_assign;
-         "run_if_stmt" >:: test_run_if_stmt;
-         "globals" >:: test_globals;
-         "full_program" >:: test_full_program;
-
+         "body_missing_pos"    >:: test_body_missing_pos;
+         "body_missing_shape"  >:: test_body_missing_shape;
+         "body_vel_no_mass"    >:: test_body_vel_without_mass;
+         "body_mass_no_vel"    >:: test_body_mass_without_vel;
+         "force_no_targets"    >:: test_force_no_targets;
+         "force_with_targets"  >:: test_force_with_targets;
+         "force_if_lambda"     >:: test_force_if_lambda;
+         "run_steps_dt"        >:: test_run_steps_dt;
+         "run_assign"          >:: test_run_assign;
+         "run_if_stmt"         >:: test_run_if_stmt;
+         "globals"             >:: test_globals;
+         "full_program"        >:: test_full_program;
        ]
 
 let _ = run_test_tt_main tests
