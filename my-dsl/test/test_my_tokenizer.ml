@@ -83,9 +83,9 @@ let test_tok_kw_tags _ =
 (* --- 6. Keyword Tests (Events & Math Functions) --- *)
 
 let test_tok_kw_events _ =
-  assert (kinds "on_collision for_body" = [ ONCOLLISION; FOREACH ])
+  assert (kinds "oncollision foreach" = [ ONCOLLISION; FOREACH ])
 
-let test_tok_kw_magnitude _ = assert (kinds "magnitude" = [ MAGNITUDE ])
+let test_tok_kw_magnitude _ = assert (kinds "mag" = [ MAGNITUDE ])
 let test_tok_kw_impulse _ = assert (kinds "impulse" = [ IMPULSE ])
 
 let test_tok_kw_conversion _ =
@@ -105,7 +105,7 @@ let test_tok_lit_val_kw _ = assert ((List.hd (toks "body")).lit_val = "")
 
 let test_complex_math _ =
   assert (
-    kinds "magnitude(v) ^ 2.0"
+    kinds "mag(v) ^ 2.0"
     = [ MAGNITUDE; LPAREN; IDENT "v"; RPAREN; POW; FLOAT 2.0 ])
 
 let test_body_decl _ =
@@ -127,7 +127,7 @@ let test_body_decl _ =
       ])
 
 let test_collision_logic _ =
-  let code = "on_collision { impulse = magnitude(vel) * 0.5 }" in
+  let code = "oncollision { impulse = mag(vel) * 0.5 }" in
   assert (
     kinds code
     = [
