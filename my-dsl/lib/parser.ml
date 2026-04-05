@@ -307,7 +307,14 @@ let rec parse_stmt ps =
   | FOREACH ->
       ignore (advance ps);
       let v = expect_ident ps in
-      let tag = if check ps LPAREN then Some (parse_expr ps) else None in
+      let tag =
+        if check ps LPAREN then (
+          ignore (advance ps);
+          let e = parse_expr ps in
+          ignore (expect ps RPAREN);
+          Some e)
+        else None
+      in
       ignore (expect ps LBRACE);
       let b = parse_block ps in
       ignore (expect ps RBRACE);
@@ -322,16 +329,21 @@ let rec parse_stmt ps =
       Impulse (e1, e2)
   | ONCOLLISION ->
       ignore (advance ps);
-      ignore (expect ps LPAREN);
-      let id1 = expect_ident ps in
+      let v1 = expect_ident ps in
       ignore (expect ps COMMA);
-      let id2 = expect_ident ps in
-      let cond = if check ps COMMA then (ignore (advance ps); Some (parse_expr ps)) else None in
-      ignore (expect ps RPAREN);
+      let v2 = expect_ident ps in
+      let tag = 
+        if check ps LPAREN then (
+          ignore (advance ps);
+          let cond = parse_expr ps in
+          ignore (expect ps RPAREN);
+          Some cond
+        ) else None 
+      in
       ignore (expect ps LBRACE);
       let b = parse_block ps in
       ignore (expect ps RBRACE);
-      OnCollision (id1, id2, cond, b)
+      OnCollision (v1, v2, tag, b)
   | IDENT n ->
       ignore (advance ps);
       ignore (expect ps ASSIGN);
@@ -485,8 +497,8 @@ let parse_run ps =
   ignore (expect ps DT);
   ignore (expect ps ASSIGN);
   let d = parse_expr ps in
-  ignore (expect ps RBRACE); (* Close the config block early *)
-  let b = parse_block ps in (* Now parse everything that follows as the body *)
+  let b = parse_block ps in
+  ignore (expect ps RBRACE);
   { steps = s; dt = d; body = b }
 
 let parse_window ps =

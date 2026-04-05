@@ -223,6 +223,12 @@ let emit_header tenv (w : window) =
   emit "def normalize(v):";
   emit "    l = length(v)";
   emit "    return [0,0] if l == 0 else [v[0]/l, v[1]/l]";
+  emit "def _fmt(v):";
+  emit "    if isinstance(v, float) or isinstance(v, int):";
+  emit "        return f'{float(v):.3f}'";
+  emit "    if isinstance(v, list) and len(v) == 2:";
+  emit "        return f'[{float(v[0]):.3f}, {float(v[1]):.3f}]'";
+  emit "    return v";
   emit_blank ()
 
 (* -------------------------------------------------- *)
@@ -243,12 +249,34 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
           List.iter (emit_stmt tenv (indent ^ "    ")) eb
       | None -> ())
   | Print es ->
-      let args = String.concat ", " (List.map (emit_expr tenv) es) in
+      let format_arg e = Printf.sprintf "_fmt(%s)" (emit_expr tenv e) in
+      let args = String.concat ", " (List.map format_arg es) in
       emit (Printf.sprintf "%sprint(%s)" indent args)
-  | ForEach (v, _t, b) ->
-      emit (Printf.sprintf "%sfor %s in bodies:" indent v);
-      List.iter (emit_stmt tenv (indent ^ "    ")) b
-  | Impulse _ | OnCollision _ -> emit (Printf.sprintf "%spass # TODO" indent)
+  | ForEach (v, cond_opt, b) ->
+    emit (Printf.sprintf "%sfor %s in _bodies:" indent v);
+    (match cond_opt with
+  | None ->
+        if b = [] then emit (Printf.sprintf "%s    pass" indent)
+        else List.iter (emit_stmt tenv (indent ^ "    ")) b
+  | Some cond ->
+        emit (Printf.sprintf "%s    if %s:" indent (emit_expr tenv cond));
+        if b = [] then emit (Printf.sprintf "%s        pass" indent)
+        else List.iter (emit_stmt tenv (indent ^ "        ")) b)
+
+  | Impulse (target_expr, vec_expr) ->
+    (* target_expr is an Ident of a body name *)
+    let bname = emit_expr tenv target_expr in
+    let vec   = emit_expr tenv vec_expr in
+    emit (Printf.sprintf "%sif %s[\"type\"] == \"dynamic\":" indent bname);
+    emit (Printf.sprintf "%s    %s[\"vel\"][0] += %s[0]" indent bname vec);
+    emit (Printf.sprintf "%s    %s[\"vel\"][1] += %s[1]" indent bname vec)
+
+  | OnCollision _ -> 
+      (* OnCollision is fully handled in emit_simulation's collision-dispatch 
+         loop and must never fall through to emit_stmt. Raise so the bug is 
+         visible rather than silently wrong. *) 
+      failwith 
+      "codegen: OnCollision reached emit_stmt — must be handled in emit_simulation only"
 
 let emit_globals tenv (globals : stmt list) =
   if globals <> [] then begin
@@ -562,10 +590,64 @@ let emit_simulation tenv (r : run) (bodies : body list)
      _b2[\"vel\"][1] += (_nv2 - _v2n) * _ny";
   emit_blank ();
 
-  (* run block statements *)
-  if r.body <> [] then begin
+  (* ---- on_collision handlers ---- *)
+  (* Collect all OnCollision stmts from the run block *)
+  let collision_handlers =
+    List.filter_map (function
+      | OnCollision (v1, v2, cond_opt, blk) -> Some (v1, v2, cond_opt, blk)
+      | _ -> None)
+    r.body
+  in
+
+  (* We need to map Python dict references back to source names.
+     Emit a reverse-lookup dict: _body_names[id(dict)] = "name" *)
+  if collision_handlers <> [] then begin
+    emit "    # on_collision dispatch";
+    emit (Printf.sprintf "    _body_names = {id(%s): \"%s\"%s}"
+      (List.hd bodies).name (List.hd bodies).name
+      (List.fold_left (fun acc b ->
+           acc ^ Printf.sprintf ", id(%s): \"%s\"" b.name b.name)
+         "" (List.tl bodies)));
+    emit "    for _i in range(len(_bodies)):";
+    emit "        for _j in range(_i+1, len(_bodies)):";
+    emit "            _b1c = _bodies[_i]";
+    emit "            _b2c = _bodies[_j]";
+    emit "            if _b1c is _b2c: continue";
+    (* detect collision the same way as above — reuse overlap check *)
+    emit "            _colliding = False";
+    emit "            if _b1c[\"shape\"] == \"circle\" and _b2c[\"shape\"] == \"circle\":";
+    emit "                _dx2 = _b2c[\"pos\"][0]-_b1c[\"pos\"][0]; _dy2 = _b2c[\"pos\"][1]-_b1c[\"pos\"][1]";
+    emit "                _colliding = (_dx2*_dx2+_dy2*_dy2)**0.5 < _b1c[\"radius\"]+_b2c[\"radius\"]";
+    emit "            elif _b1c[\"shape\"] == \"rectangle\" and _b2c[\"shape\"] == \"rectangle\":";
+    emit "                _colliding = (abs(_b2c[\"pos\"][0]-_b1c[\"pos\"][0]) < (_b1c[\"width\"]+_b2c[\"width\"])/2 and abs(_b2c[\"pos\"][1]-_b1c[\"pos\"][1]) < (_b1c[\"height\"]+_b2c[\"height\"])/2)";
+    emit "            else:";
+    emit "                _circ, _rect = (_b1c, _b2c) if _b1c[\"shape\"]==\"circle\" else (_b2c, _b1c)";
+    emit "                _clx2 = max(_rect[\"pos\"][0]-_rect[\"width\"]/2, min(_circ[\"pos\"][0], _rect[\"pos\"][0]+_rect[\"width\"]/2))";
+    emit "                _cly2 = max(_rect[\"pos\"][1]-_rect[\"height\"]/2, min(_circ[\"pos\"][1], _rect[\"pos\"][1]+_rect[\"height\"]/2))";
+    emit "                _dx2 = _circ[\"pos\"][0]-_clx2; _dy2 = _circ[\"pos\"][1]-_cly2";
+    emit "                _colliding = (_dx2*_dx2+_dy2*_dy2)**0.5 < _circ[\"radius\"]";
+    emit "            if _colliding:";
+    (* For each handler, bind v1 = _b1c, v2 = _b2c and run *)
+    List.iter (fun (v1, v2, cond_opt, blk) ->
+      emit (Printf.sprintf "                %s = _b1c" v1);
+      emit (Printf.sprintf "                %s = _b2c" v2);
+      (match cond_opt with
+      | None ->
+          List.iter (emit_stmt tenv "                ") blk
+      | Some cond ->
+          emit (Printf.sprintf "                if %s:" (emit_expr tenv cond));
+          List.iter (emit_stmt tenv "                    ") blk)
+    ) collision_handlers;
+    emit_blank ()
+  end;
+
+  (* run block statements — skip OnCollision, they were handled above *)
+  let non_collision_stmts =
+    List.filter (function OnCollision _ -> false | _ -> true) r.body
+  in
+  if non_collision_stmts <> [] then begin
     emit "    # run block statements";
-    List.iter (emit_stmt tenv "    ") r.body;
+    List.iter (emit_stmt tenv "    ") non_collision_stmts;
     emit_blank ()
   end;
 

@@ -1,6 +1,7 @@
 1200.0 800.0
 
 gravity = (0.0, -125.0)
+b = gravity 
 
 body ball1 {
     mass = 2.0
@@ -21,12 +22,18 @@ body ball3 {
     shape = circle(10.0)
 }
 
-force { (b) { gravity * b.mass } }
+force { (b) { (gravity.x * b.mass, gravity.y * b.mass) } }
 
 run {
     steps = 10000.0
     dt = 0.01
-}
 
-# Global assignment after run block
-b = gravity
+    if time < 0.5 {
+        print("Initial launch tracking! Time:", time)
+        print("Ball 1 X-Pos:", ball1.pos.x)
+    }
+
+    foreach obj (obj.pos.y < 150.0 and time<0.5) {
+        print("Low altitude warning for a body!", obj.pos.y)
+    }
+}
