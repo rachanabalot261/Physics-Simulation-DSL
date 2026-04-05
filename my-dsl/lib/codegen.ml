@@ -144,11 +144,13 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
   | ForEach (v, cond_opt, b) ->
     emit (Printf.sprintf "%sfor %s in _bodies:" indent v);
     (match cond_opt with
-    | None ->
-        List.iter (emit_stmt tenv (indent ^ "    ")) b
-    | Some cond ->
+  | None ->
+        if b = [] then emit (Printf.sprintf "%s    pass" indent)
+        else List.iter (emit_stmt tenv (indent ^ "    ")) b
+  | Some cond ->
         emit (Printf.sprintf "%s    if %s:" indent (emit_expr tenv cond));
-        List.iter (emit_stmt tenv (indent ^ "        ")) b)
+        if b = [] then emit (Printf.sprintf "%s        pass" indent)
+        else List.iter (emit_stmt tenv (indent ^ "        ")) b)
 
   | Impulse (target_expr, vec_expr) ->
     (* target_expr is an Ident of a body name *)
@@ -158,18 +160,12 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
     emit (Printf.sprintf "%s    %s[\"vel\"][0] += %s[0]" indent bname vec);
     emit (Printf.sprintf "%s    %s[\"vel\"][1] += %s[1]" indent bname vec)
 
-  | OnCollision (v1, v2, cond_opt, blk) ->
-    emit (Printf.sprintf "%s# on_collision handler (v1=%s v2=%s)" indent v1 v2);
-    (match cond_opt with
-    | None ->
-        List.iter (emit_stmt tenv (indent ^ "    ")) blk
-    | Some cond ->
-        let inner = indent ^ "    " in
-        emit (Printf.sprintf "%sif %s:" indent
-          (emit_expr tenv cond
-            |> (fun s ->
-                  s)));
-        List.iter (emit_stmt tenv (inner ^ "    ")) blk)
+  | OnCollision _ -> 
+      (* OnCollision is fully handled in emit_simulation's collision-dispatch 
+         loop and must never fall through to emit_stmt. Raise so the bug is 
+         visible rather than silently wrong. *) 
+      failwith 
+      "codegen: OnCollision reached emit_stmt — must be handled in emit_simulation only"
 
 let emit_globals tenv (globals : stmt list) =
   if globals <> [] then begin

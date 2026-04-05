@@ -291,7 +291,14 @@ let rec parse_stmt ps =
   | FOREACH ->
       ignore (advance ps);
       let v = expect_ident ps in
-      let tag = if check ps LPAREN then Some (parse_expr ps) else None in
+      let tag =
+        if check ps LPAREN then (
+          ignore (advance ps);
+          let e = parse_expr ps in
+          ignore (expect ps RPAREN);
+          Some e)
+        else None
+      in
       ignore (expect ps LBRACE);
       let b = parse_block ps in
       ignore (expect ps RBRACE);
@@ -309,7 +316,14 @@ let rec parse_stmt ps =
       let v1 = expect_ident ps in
       ignore (expect ps COMMA);
       let v2 = expect_ident ps in
-      let tag = if check ps LPAREN then Some (parse_expr ps) else None in
+      let tag = 
+        if check ps LPAREN then (
+          ignore (advance ps);
+          let cond = parse_expr ps in
+          ignore (expect ps RPAREN);
+          Some cond
+        ) else None 
+      in
       ignore (expect ps LBRACE);
       let b = parse_block ps in
       ignore (expect ps RBRACE);

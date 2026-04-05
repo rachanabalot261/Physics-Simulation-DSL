@@ -86,8 +86,13 @@ let rec string_of_stmt indent s =
       ^ "\n" ^ pad ^ "}"
   | Impulse (e1, e2) ->
       pad ^ "impulse(" ^ string_of_expr e1 ^ ", " ^ string_of_expr e2 ^ ")"
-  | OnCollision (id1, id2, _e, blk) ->
-      pad ^ "oncollision " ^ id1 ^ ", " ^ id2 ^ " {\n"
+  | OnCollision (id1, id2, cond_opt, blk) ->
+      let cond_s =
+        match cond_opt with
+        | Some e -> " (" ^ string_of_expr e ^ ")"
+        | None -> ""
+      in
+      pad ^ "oncollision " ^ id1 ^ ", " ^ id2 ^ cond_s ^ " {\n"
       ^ String.concat "\n" (List.map (string_of_stmt (indent + 2)) blk)
       ^ "\n" ^ pad ^ "}"
 
