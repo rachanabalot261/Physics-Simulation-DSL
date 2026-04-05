@@ -430,8 +430,9 @@ let parse_run ps =
   ignore (expect ps DT);
   ignore (expect ps ASSIGN);
   let d = parse_expr ps in
+  let b = parse_block ps in
   ignore (expect ps RBRACE);
-  { steps = s; dt = d; body = parse_block ps }
+  { steps = s; dt = d; body = b }
 
 let parse_window ps =
   match ((peek_at ps 0).kind, (peek_at ps 1).kind) with
