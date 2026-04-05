@@ -414,15 +414,42 @@ let parse_body ps =
         collect ()
     | _ -> failwith "body tok"
   in
-  collect ();
+collect ();
   ignore (expect ps RBRACE);
+
+  (* 1. Safely extract Position and Shape *)
+  let p_val = match !p with 
+    | Some x -> x 
+    | None -> raise (ParseError "Body missing position") 
+  in
+  let s_val = match !s with 
+    | Some x -> x 
+    | None -> raise (ParseError "Body missing shape") 
+  in
+
+  (* 2. Physics Validation (Fixes Tests 22 & 23) *)
+  (* Error if velocity exists but mass doesn't *)
+  if (Option.is_some !v) && (Option.is_none !m) then
+    raise (ParseError "Velocity defined without mass");
+  
+  (* Error if mass exists but velocity doesn't *)
+  if (Option.is_some !m) && (Option.is_none !v) then
+    raise (ParseError "Mass defined without velocity");
+
+  (* 3. Determine Body Type: A body is Dynamic ONLY if mass/vel were provided *)
+  let is_dynamic = Option.is_some !m && Option.is_some !v in
+  
+  (* If it's static, mass and vel should stay None to satisfy body_static test *)
+  let final_m = if is_dynamic then !m else None in
+  let final_v = if is_dynamic then !v else None in
+
   {
     name = n;
-    body_type = (if Option.is_some !m then Dynamic else Static);
-    mass = !m;
-    pos = Option.get !p;
-    vel = !v;
-    shape = Option.get !s;
+    body_type = (if is_dynamic then Dynamic else Static);
+    mass = final_m;
+    pos = p_val;
+    vel = final_v;
+    shape = s_val;
     restitution = !rt;
     tags = !tg;
     properties = List.rev !pr;
@@ -458,8 +485,8 @@ let parse_run ps =
   ignore (expect ps DT);
   ignore (expect ps ASSIGN);
   let d = parse_expr ps in
-  let b = parse_block ps in
-  ignore (expect ps RBRACE);
+  ignore (expect ps RBRACE); (* Close the config block early *)
+  let b = parse_block ps in (* Now parse everything that follows as the body *)
   { steps = s; dt = d; body = b }
 
 let parse_window ps =
@@ -472,10 +499,13 @@ let parse_window ps =
 
 let parse_program ps =
   let window = parse_window ps in
+  
+  (* Improved global parser: only triggers if it sees IDENT followed by '=' *)
   let rec parse_globals acc =
     match current_kind ps with
     | IDENT _ when (peek_at ps 1).kind = ASSIGN ->
-        parse_globals (parse_stmt ps :: acc)
+        let s = parse_stmt ps in
+        parse_globals (s :: acc)
     | _ -> List.rev acc
   in
   let globals = parse_globals [] in
