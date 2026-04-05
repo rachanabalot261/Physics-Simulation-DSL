@@ -194,12 +194,28 @@ and parse_primary ps =
   | DT ->
       ignore (advance ps);
       Ident "dt"
-  | IDENT "mag" ->
+  | MAGNITUDE ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
       let e = parse_expr ps in
       ignore (expect ps RPAREN);
       Magnitude e
+  | POLAR_TO_REC ->
+      ignore (advance ps);
+      ignore (expect ps LPAREN);
+      let r = parse_expr ps in
+      ignore (expect ps COMMA);
+      let th = parse_expr ps in
+      ignore (expect ps RPAREN);
+      PolarToRec (r, th)
+  | REC_TO_POLAR ->
+      ignore (advance ps);
+      ignore (expect ps LPAREN);
+      let x = parse_expr ps in
+      ignore (expect ps COMMA);
+      let y = parse_expr ps in
+      ignore (expect ps RPAREN);
+      RecToPolar (x, y)
   | IDENT n ->
       ignore (advance ps);
       Ident n
@@ -296,7 +312,7 @@ let rec parse_stmt ps =
       let b = parse_block ps in
       ignore (expect ps RBRACE);
       ForEach (v, tag, b)
-  | IMPULSE ->
+ | IMPULSE ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
       let e1 = parse_expr ps in
@@ -304,6 +320,18 @@ let rec parse_stmt ps =
       let e2 = parse_expr ps in
       ignore (expect ps RPAREN);
       Impulse (e1, e2)
+  | ONCOLLISION ->
+      ignore (advance ps);
+      ignore (expect ps LPAREN);
+      let id1 = expect_ident ps in
+      ignore (expect ps COMMA);
+      let id2 = expect_ident ps in
+      let cond = if check ps COMMA then (ignore (advance ps); Some (parse_expr ps)) else None in
+      ignore (expect ps RPAREN);
+      ignore (expect ps LBRACE);
+      let b = parse_block ps in
+      ignore (expect ps RBRACE);
+      OnCollision (id1, id2, cond, b)
   | IDENT n ->
       ignore (advance ps);
       ignore (expect ps ASSIGN);
@@ -430,8 +458,9 @@ let parse_run ps =
   ignore (expect ps DT);
   ignore (expect ps ASSIGN);
   let d = parse_expr ps in
+  let b = parse_block ps in
   ignore (expect ps RBRACE);
-  { steps = s; dt = d; body = parse_block ps }
+  { steps = s; dt = d; body = b }
 
 let parse_window ps =
   match ((peek_at ps 0).kind, (peek_at ps 1).kind) with
