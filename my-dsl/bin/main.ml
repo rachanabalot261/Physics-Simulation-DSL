@@ -40,7 +40,7 @@ let () =
             match stmt with
             | Ast.Assign (_, e) ->
                 (* 3. Pass bodies_set (the Set), NOT the list *)
-                let _ty = Checker.infer tenv bodies_set e in
+                let _ty = Checker.infer tenv bodies_set prog e in
                 acc
             | _ -> acc)
           [] prog.globals
