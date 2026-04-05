@@ -209,7 +209,9 @@ let rec stmt_exprs = function
         | None -> []
       in
       cond :: (List.concat_map stmt_exprs blk @ e_exprs)
-  | ForEach (_, _, blk) -> List.concat_map stmt_exprs blk
+  | ForEach (_, cond_opt, blk) ->
+    let cond_exprs = match cond_opt with Some e -> [e] | None -> [] in
+    cond_exprs @ List.concat_map stmt_exprs blk
   | OnCollision (_, _, e_opt, blk) -> (
       let rest = List.concat_map stmt_exprs blk in
       match e_opt with Some e -> e :: rest | None -> rest)
@@ -458,9 +460,76 @@ let check_run_block prog =
         ( cond_undef_errs @ cond_type_err @ type_warn @ then_errs @ else_errs
           @ rest_errs,
           final_env )
-    | (Print _ | ForEach _ | Impulse _ | OnCollision _) :: rest ->
-        let rest_errs, final_env = check_stmts env rest in
-        (rest_errs, final_env)
+| Print es :: rest ->
+    let expr_errs = List.concat_map (check_expr env) es in
+    let rest_errs, final_env = check_stmts env rest in
+    (expr_errs @ rest_errs, final_env)
+
+| Impulse (target_expr, vec_expr) :: rest ->
+    (* target must be a body ident, vec must be a tuple *)
+    let target_errs = check_expr env target_expr in
+    let vec_errs    = check_expr env vec_expr in
+    let type_err =
+      let t = infer env bodies vec_expr in
+      if t <> TTuple && t <> TUndefined then
+        [ gen_error "run block: impulse vector must be a tuple (num, num)" ]
+      else []
+    in
+    let rest_errs, final_env = check_stmts env rest in
+    (target_errs @ vec_errs @ type_err @ rest_errs, final_env)
+
+| ForEach (v, cond_opt, blk) :: rest ->
+    (* v is bound as TBody inside the block *)
+    let inner_env = Hashtbl.copy env in
+    Hashtbl.replace inner_env v TBody;
+    let cond_errs =
+      match cond_opt with
+      | None -> []
+      | Some cond ->
+          let undef = check_expr inner_env cond in
+          let type_err =
+            if undef = [] then
+              let t = infer inner_env bodies cond in
+              if t <> TBool && t <> TUndefined then
+                [ gen_error
+                    (Printf.sprintf
+                       "for_body: condition must be boolean, got %s"
+                       (string_of_ty t)) ]
+              else []
+            else []
+          in
+          undef @ type_err
+    in
+    let blk_errs, _ = check_stmts inner_env blk in
+    let rest_errs, final_env = check_stmts env rest in
+    (cond_errs @ blk_errs @ rest_errs, final_env)
+
+  | OnCollision (v1, v2, cond_opt, blk) :: rest ->
+    (* v1 and v2 are bound as TBody inside the block *)
+    let inner_env = Hashtbl.copy env in
+    Hashtbl.replace inner_env v1 TBody;
+    Hashtbl.replace inner_env v2 TBody;
+    let cond_errs =
+      match cond_opt with
+      | None -> []
+      | Some cond ->
+          let undef = check_expr inner_env cond in
+          let type_err =
+            if undef = [] then
+              let t = infer inner_env bodies cond in
+              if t <> TBool && t <> TUndefined then
+                [ gen_error
+                    (Printf.sprintf
+                      "on_collision: condition must be boolean, got %s"
+                      (string_of_ty t)) ]
+              else []
+            else []
+          in
+          undef @ type_err
+    in
+    let blk_errs, _ = check_stmts inner_env blk in
+    let rest_errs, final_env = check_stmts env rest in
+    (cond_errs @ blk_errs @ rest_errs, final_env)
   in
 
   (* Initialize with globals and built-ins *)
