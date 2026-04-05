@@ -359,6 +359,7 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit (Printf.sprintf "dt    = %s" (emit_expr tenv r.dt));
   emit (Printf.sprintf "steps = int(%s)" (emit_expr tenv r.steps));
   emit "step  = 0";
+  emit "_active_collisions = set()";
   emit_blank ();
   emit "running = True";
   emit "while running and step < steps:";
@@ -441,6 +442,26 @@ let emit_simulation tenv (r : run) (bodies : body list)
     ("    _bodies = ["
     ^ String.concat ", " (List.map (fun b -> b.name) bodies)
     ^ "]");
+  (* detect overlaps BEFORE physics resolution moves bodies apart *)
+  emit "    _collided_this_step = set()";
+  emit "    for _i in range(len(_bodies)):";
+  emit "        for _j in range(_i+1, len(_bodies)):";
+  emit "            _ba=_bodies[_i]; _bb=_bodies[_j]";
+  emit "            if _ba[\"type\"]==\"static\" and _bb[\"type\"]==\"static\": continue";
+  emit "            _hit=False";
+  emit "            if _ba[\"shape\"]==\"circle\" and _bb[\"shape\"]==\"circle\":";
+  emit "                _ddx=_bb[\"pos\"][0]-_ba[\"pos\"][0]; _ddy=_bb[\"pos\"][1]-_ba[\"pos\"][1]";
+  emit "                _hit=(_ddx*_ddx+_ddy*_ddy)**0.5 < _ba[\"radius\"]+_bb[\"radius\"]";
+  emit "            elif _ba[\"shape\"]==\"rectangle\" and _bb[\"shape\"]==\"rectangle\":";
+  emit "                _hit=(abs(_bb[\"pos\"][0]-_ba[\"pos\"][0])<(_ba[\"width\"]+_bb[\"width\"])/2 and abs(_bb[\"pos\"][1]-_ba[\"pos\"][1])<(_ba[\"height\"]+_bb[\"height\"])/2)";
+  emit "            else:";
+  emit "                _cc,_rr=(_ba,_bb) if _ba[\"shape\"]==\"circle\" else (_bb,_ba)";
+  emit "                _cx2=max(_rr[\"pos\"][0]-_rr[\"width\"]/2,min(_cc[\"pos\"][0],_rr[\"pos\"][0]+_rr[\"width\"]/2))";
+  emit "                _cy2=max(_rr[\"pos\"][1]-_rr[\"height\"]/2,min(_cc[\"pos\"][1],_rr[\"pos\"][1]+_rr[\"height\"]/2))";
+  emit "                _ddx=_cc[\"pos\"][0]-_cx2; _ddy=_cc[\"pos\"][1]-_cy2";
+  emit "                _hit=(_ddx*_ddx+_ddy*_ddy)**0.5 < _cc[\"radius\"]";
+  emit "            if _hit: _collided_this_step.add((id(_ba),id(_bb)))";
+  emit_blank ();
   emit "    for _i in range(len(_bodies)):";
   emit "        for _j in range(_i+1, len(_bodies)):";
   emit "            _b1 = _bodies[_i]";
@@ -601,7 +622,7 @@ let emit_simulation tenv (r : run) (bodies : body list)
 
   (* We need to map Python dict references back to source names.
      Emit a reverse-lookup dict: _body_names[id(dict)] = "name" *)
-  if collision_handlers <> [] then begin
+if collision_handlers <> [] then begin
     emit "    # on_collision dispatch";
     emit (Printf.sprintf "    _body_names = {id(%s): \"%s\"%s}"
       (List.hd bodies).name (List.hd bodies).name
@@ -614,31 +635,26 @@ let emit_simulation tenv (r : run) (bodies : body list)
     emit "            _b2c = _bodies[_j]";
     emit "            if _b1c is _b2c: continue";
     (* detect collision the same way as above — reuse overlap check *)
-    emit "            _colliding = False";
-    emit "            if _b1c[\"shape\"] == \"circle\" and _b2c[\"shape\"] == \"circle\":";
-    emit "                _dx2 = _b2c[\"pos\"][0]-_b1c[\"pos\"][0]; _dy2 = _b2c[\"pos\"][1]-_b1c[\"pos\"][1]";
-    emit "                _colliding = (_dx2*_dx2+_dy2*_dy2)**0.5 < _b1c[\"radius\"]+_b2c[\"radius\"]";
-    emit "            elif _b1c[\"shape\"] == \"rectangle\" and _b2c[\"shape\"] == \"rectangle\":";
-    emit "                _colliding = (abs(_b2c[\"pos\"][0]-_b1c[\"pos\"][0]) < (_b1c[\"width\"]+_b2c[\"width\"])/2 and abs(_b2c[\"pos\"][1]-_b1c[\"pos\"][1]) < (_b1c[\"height\"]+_b2c[\"height\"])/2)";
-    emit "            else:";
-    emit "                _circ, _rect = (_b1c, _b2c) if _b1c[\"shape\"]==\"circle\" else (_b2c, _b1c)";
-    emit "                _clx2 = max(_rect[\"pos\"][0]-_rect[\"width\"]/2, min(_circ[\"pos\"][0], _rect[\"pos\"][0]+_rect[\"width\"]/2))";
-    emit "                _cly2 = max(_rect[\"pos\"][1]-_rect[\"height\"]/2, min(_circ[\"pos\"][1], _rect[\"pos\"][1]+_rect[\"height\"]/2))";
-    emit "                _dx2 = _circ[\"pos\"][0]-_clx2; _dy2 = _circ[\"pos\"][1]-_cly2";
-    emit "                _colliding = (_dx2*_dx2+_dy2*_dy2)**0.5 < _circ[\"radius\"]";
-    emit "            if _colliding:";
-    (* For each handler, bind v1 = _b1c, v2 = _b2c and run *)
-    List.iter (fun (v1, v2, cond_opt, blk) ->
-      emit (Printf.sprintf "                %s = _b1c" v1);
-      emit (Printf.sprintf "                %s = _b2c" v2);
+    emit "            _pair = (id(_b1c), id(_b2c))";
+    emit "            _colliding = _pair in _collided_this_step";
+    emit "            _was = _pair in _active_collisions";
+    emit "            if _colliding: _active_collisions.add(_pair)";
+    emit "            else: _active_collisions.discard(_pair)";
+    emit "            if _colliding and not _was:";
+  (* For each handler, match by identity in both orderings — never rebind
+      the global body variable, just gate on whether this pair matches. *)
+  List.iter (fun (v1, v2, cond_opt, blk) ->
+      emit (Printf.sprintf
+        "                if (id(_b1c)==id(%s) and id(_b2c)==id(%s)) or (id(_b1c)==id(%s) and id(_b2c)==id(%s)):"
+        v1 v2 v2 v1);
       (match cond_opt with
       | None ->
-          List.iter (emit_stmt tenv "                ") blk
+          List.iter (emit_stmt tenv "                    ") blk
       | Some cond ->
-          emit (Printf.sprintf "                if %s:" (emit_expr tenv cond));
-          List.iter (emit_stmt tenv "                    ") blk)
+          emit (Printf.sprintf "                    if %s:" (emit_expr tenv cond));
+          List.iter (emit_stmt tenv "                        ") blk)
     ) collision_handlers;
-    emit_blank ()
+  emit_blank ()
   end;
 
   (* run block statements — skip OnCollision, they were handled above *)
