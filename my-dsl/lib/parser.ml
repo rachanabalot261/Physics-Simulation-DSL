@@ -176,7 +176,7 @@ and parse_postfix_expr ps =
       | "x" -> loop (Component (acc, X))
       | "y" -> loop (Component (acc, Y))
       (* Anything else is a Generic Property Access *)
-      | _ -> loop (PropAccess (acc, f)))
+      | _ -> loop (PropAccess(acc, f)))
     else acc
   in
   loop base
@@ -310,15 +310,15 @@ let rec parse_stmt ps =
       Print (parse_expr_list ps)
   | FOREACH ->
       ignore (advance ps);
+      ignore (expect ps LPAREN); (* Start of the argument list *)
       let v = expect_ident ps in
       let tag =
-        if check ps LPAREN then (
+        if check ps COMMA then (
           ignore (advance ps);
-          let e = parse_expr ps in
-          ignore (expect ps RPAREN);
-          Some e)
-        else None
+          Some (parse_expr ps) 
+        ) else None
       in
+      ignore (expect ps RPAREN); 
       ignore (expect ps LBRACE);
       let b = parse_block ps in
       ignore (expect ps RBRACE);
@@ -333,17 +333,17 @@ let rec parse_stmt ps =
       Impulse (e1, e2)
   | ONCOLLISION ->
       ignore (advance ps);
+      ignore (expect ps LPAREN);
       let v1 = expect_ident ps in
       ignore (expect ps COMMA);
       let v2 = expect_ident ps in
-      let tag =
-        if check ps LPAREN then (
+      let tag = 
+        if check ps COMMA then (
           ignore (advance ps);
-          let cond = parse_expr ps in
-          ignore (expect ps RPAREN);
-          Some cond)
-        else None
-      in
+          Some (parse_expr ps)
+        ) else None 
+      in 
+      ignore (expect ps RPAREN);
       ignore (expect ps LBRACE);
       let b = parse_block ps in
       ignore (expect ps RBRACE);
@@ -503,8 +503,8 @@ let parse_run ps =
   ignore (expect ps DT);
   ignore (expect ps ASSIGN);
   let d = parse_expr ps in
-  let b = parse_block ps in
   ignore (expect ps RBRACE);
+  let b = parse_block ps in
   { steps = s; dt = d; body = b }
 
 let parse_window ps =
