@@ -176,8 +176,7 @@ and parse_postfix_expr ps =
       | "x" -> loop (Component (acc, X))
       | "y" -> loop (Component (acc, Y))
       (* Anything else is a Generic Property Access *)
-      | _ -> loop (PropAccess (acc, f))
-    )
+      | _ -> loop (PropAccess (acc, f)))
     else acc
   in
   loop base

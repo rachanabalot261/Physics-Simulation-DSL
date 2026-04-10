@@ -134,7 +134,7 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   | PropAccess (e, prop) ->
       Printf.sprintf "((%s)[\"%s\"])" (emit_expr tenv e) prop
 
-  (* -------------------------------------------------- *)
+(* -------------------------------------------------- *)
 (* emit_header                                        *)
 (* -------------------------------------------------- *)
 
@@ -268,13 +268,15 @@ let emit_body tenv (b : body) =
   emit (Printf.sprintf "    \"type\"   : %s," type_str);
   emit "    \"force\"  : [0.0, 0.0],";
   emit "    \"accel\"  : [0.0, 0.0],";
-  emit (Printf.sprintf "    \"restitution\" : %s," (emit_expr tenv b.restitution));
+  emit
+    (Printf.sprintf "    \"restitution\" : %s," (emit_expr tenv b.restitution));
 
   (* --- NEW: CUSTOM PROPERTIES --- *)
   emit "    \"properties\" : {";
-  List.iter (fun (name, expr) ->
-    emit (Printf.sprintf "        \"%s\" : %s," name (emit_expr tenv expr))
-  ) b.properties;
+  List.iter
+    (fun (name, expr) ->
+      emit (Printf.sprintf "        \"%s\" : %s," name (emit_expr tenv expr)))
+    b.properties;
   emit "    },";
 
   (* --- NEW: TAGS --- *)

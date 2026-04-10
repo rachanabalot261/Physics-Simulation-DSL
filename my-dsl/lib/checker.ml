@@ -222,7 +222,7 @@ let rec infer env bodies prog expr =
             match field with
             | Pos | Vel | Force | Acceleration -> TTuple
             | Mass | Radius | Width | Height -> TNum))
-  | PropAccess (e, _) -> 
+  | PropAccess (e, _) ->
       let t = infer env bodies prog e in
       if t = TBody then TUnknown else TUndefined
   | Lambda _ -> TUnknown
@@ -284,16 +284,19 @@ let all_program_exprs prog =
     @ (match b.vel with Some e -> sub_exprs e | None -> [])
     @ sub_exprs b.restitution
     @ (match b.shape with
-       | Circle e -> sub_exprs e
-       | Rectangle (w, h) -> sub_exprs w @ sub_exprs h)
+      | Circle e -> sub_exprs e
+      | Rectangle (w, h) -> sub_exprs w @ sub_exprs h)
     (* These MUST stay inside body_exprs where 'b' is defined *)
     @ List.concat_map (fun (_, e) -> sub_exprs e) b.properties
     @ List.concat_map sub_exprs b.tags
   in
 
-  let force_exprs f = 
-    sub_exprs f.lambda 
-    @ (match f.target_tags with Some es -> List.concat_map sub_exprs es | None -> [])
+  let force_exprs f =
+    sub_exprs f.lambda
+    @
+    match f.target_tags with
+    | Some es -> List.concat_map sub_exprs es
+    | None -> []
   in
 
   let global_exprs =
@@ -312,7 +315,7 @@ let all_program_exprs prog =
   @ List.concat_map body_exprs prog.bodies
   @ List.concat_map force_exprs prog.forces
   @ run_exprs prog.run
-  
+
 (* div-zero check *)
 let check_div_zero_in_expr expr =
   List.filter_map
