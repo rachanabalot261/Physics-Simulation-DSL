@@ -104,8 +104,7 @@ let lookup env bodies x =
   if StringSet.mem x bodies then TBody
   else match Hashtbl.find_opt env x with Some t -> t | None -> TUndefined
 
-let find_body prog name =
-  List.find_opt (fun b -> b.name = name) prog.bodies
+let find_body prog name = List.find_opt (fun b -> b.name = name) prog.bodies
 
 (* 3. Fixed infer to be exhaustive and handle Pow correctly *)
 let rec infer env bodies prog expr =
@@ -115,10 +114,10 @@ let rec infer env bodies prog expr =
   | Str _ -> TStr
   | Ident x -> lookup env bodies x
   | Magnitude e ->
-    let t = infer env bodies prog e in
-    if t = TUndefined then TUndefined
-    else if t = TTuple then TNum
-    else TUnknown
+      let t = infer env bodies prog e in
+      if t = TUndefined then TUndefined
+      else if t = TTuple then TNum
+      else TUnknown
   | PolarToRec (e1, e2) | RecToPolar (e1, e2) ->
       let t1 = infer env bodies prog e1 in
       let t2 = infer env bodies prog e2 in
@@ -132,49 +131,40 @@ let rec infer env bodies prog expr =
       else if t1 = TNum && t2 = TNum then TTuple
       else TUnknown
   | Unary (_, e) ->
-    let t = infer env bodies prog e in
-    if t = TUndefined then TUndefined
-    else if t = TNum   then TNum
-    else if t = TTuple then TTuple
-    else TUnknown
-  | Binary (e1, op, e2) ->
-    let t1 = infer env bodies prog e1 in
-    let t2 = infer env bodies prog e2 in
-    if t1 = TUndefined || t2 = TUndefined then TUndefined
-    else (match op with
-      | Add | Sub ->
-          if t1 = TNum && t2 = TNum then TNum
-          else if t1 = TTuple && t2 = TTuple then TTuple
-          else TUnknown
-
-      | Mul ->
-          if t1 = TNum && t2 = TNum then TNum
-          else if (t1 = TNum && t2 = TTuple) || (t1 = TTuple && t2 = TNum)
-          then TTuple
-          else TUnknown
-
-      | Div ->
-          if t1 = TNum && t2 = TNum then TNum
-          else if t1 = TTuple && t2 = TNum then TTuple
-          else TUnknown
-
-      | Pow ->
-          if t1 = TNum && t2 = TNum then TNum
-          else TUnknown
-
-      | Gt | Lt | Ge | Le ->
-          if t1 = TNum && t2 = TNum then TBool else TUnknown
-
-      | Eq | Ne ->
-          if t1 = t2 then TBool else TUnknown)
-  
+      let t = infer env bodies prog e in
+      if t = TUndefined then TUndefined
+      else if t = TNum then TNum
+      else if t = TTuple then TTuple
+      else TUnknown
+  | Binary (e1, op, e2) -> (
+      let t1 = infer env bodies prog e1 in
+      let t2 = infer env bodies prog e2 in
+      if t1 = TUndefined || t2 = TUndefined then TUndefined
+      else
+        match op with
+        | Add | Sub ->
+            if t1 = TNum && t2 = TNum then TNum
+            else if t1 = TTuple && t2 = TTuple then TTuple
+            else TUnknown
+        | Mul ->
+            if t1 = TNum && t2 = TNum then TNum
+            else if (t1 = TNum && t2 = TTuple) || (t1 = TTuple && t2 = TNum)
+            then TTuple
+            else TUnknown
+        | Div ->
+            if t1 = TNum && t2 = TNum then TNum
+            else if t1 = TTuple && t2 = TNum then TTuple
+            else TUnknown
+        | Pow -> if t1 = TNum && t2 = TNum then TNum else TUnknown
+        | Gt | Lt | Ge | Le ->
+            if t1 = TNum && t2 = TNum then TBool else TUnknown
+        | Eq | Ne -> if t1 = t2 then TBool else TUnknown)
   | Logical (l, _, r) ->
       let t1 = infer env bodies prog l in
       let t2 = infer env bodies prog r in
       if t1 = TUndefined || t2 = TUndefined then TUndefined
       else if t1 = TBool && t2 = TBool then TBool
       else TUnknown
-      
   | Not e ->
       let t = infer env bodies prog e in
       if t = TUndefined then TUndefined
@@ -192,50 +182,49 @@ let rec infer env bodies prog expr =
       if t = TUndefined then TUndefined
       else if t = TTuple then TNum
       else TUnknown
-  | BodyField (e, field) ->
-    let t = infer env bodies prog e in
-    if t = TUndefined then TUndefined
-    else if t <> TBody then TUnknown
-    else
-      (match e with
-      | Ident name ->
-          if StringSet.mem name bodies then
-            (* ✅ REAL DECLARED BODY *)
-            (match find_body prog name with
-            | Some b ->
-                (match field with
-                | Pos | Vel -> TTuple
-                | Force | Acceleration ->
-                    (match b.body_type with
-                    | Dynamic -> TTuple
-                    | Static -> TUnknown)
-                | Mass -> TNum
-                | Radius ->
-                    (match b.shape with
-                    | Circle _ -> TNum
-                    | Rectangle _ -> TUnknown)
-                | Width | Height ->
-                    (match b.shape with
-                    | Rectangle _ -> TNum
-                    | Circle _ -> TUnknown))
-            | None -> TUnknown)
-
-          else if Hashtbl.mem env name then
-            (* ✅ LAMBDA / LOCAL BODY VARIABLE *)
-            (match field with
+  | BodyField (e, field) -> (
+      let t = infer env bodies prog e in
+      if t = TUndefined then TUndefined
+      else if t <> TBody then TUnknown
+      else
+        match e with
+        | Ident name ->
+            if StringSet.mem name bodies then
+              (* ✅ REAL DECLARED BODY *)
+              match find_body prog name with
+              | Some b -> (
+                  match field with
+                  | Pos | Vel -> TTuple
+                  | Force | Acceleration -> (
+                      match b.body_type with
+                      | Dynamic -> TTuple
+                      | Static -> TUnknown)
+                  | Mass -> TNum
+                  | Radius -> (
+                      match b.shape with
+                      | Circle _ -> TNum
+                      | Rectangle _ -> TUnknown)
+                  | Width | Height -> (
+                      match b.shape with
+                      | Rectangle _ -> TNum
+                      | Circle _ -> TUnknown))
+              | None -> TUnknown
+            else if Hashtbl.mem env name then
+              (* ✅ LAMBDA / LOCAL BODY VARIABLE *)
+              match field with
+              | Pos | Vel | Force | Acceleration -> TTuple
+              | Mass | Radius | Width | Height -> TNum
+            else
+              (* ❌ UNDEFINED IDENTIFIER *)
+              TUndefined
+        | _ -> (
+            (* expression returning body *)
+            match field with
             | Pos | Vel | Force | Acceleration -> TTuple
-            | Mass | Radius | Width | Height -> TNum)
-
-          else
-            (* ❌ UNDEFINED IDENTIFIER *)
-            TUndefined
-
-      | _ ->
-          (* expression returning body *)
-          (match field with
-          | Pos | Vel | Force | Acceleration -> TTuple
-          | Mass | Radius | Width | Height -> TNum))
-
+            | Mass | Radius | Width | Height -> TNum))
+  | PropAccess (e, _) -> 
+      let t = infer env bodies prog e in
+      if t = TBody then TUnknown else TUndefined
   | Lambda _ -> TUnknown
 
 (* 4. Fixed free_idents to be exhaustive *)
@@ -252,6 +241,7 @@ let rec free_idents bound expr =
   | Lambda (p1, p2, body) -> free_idents (p1 :: p2 :: bound) body
   | IfExpr (c, t, e) ->
       free_idents bound c @ free_idents bound t @ free_idents bound e
+  | PropAccess (e, _) -> free_idents bound e
 
 let rec sub_exprs expr =
   expr
@@ -281,8 +271,8 @@ let rec stmt_exprs = function
       in
       cond :: (List.concat_map stmt_exprs blk @ e_exprs)
   | ForEach (_, cond_opt, blk) ->
-    let cond_exprs = match cond_opt with Some e -> [e] | None -> [] in
-    cond_exprs @ List.concat_map stmt_exprs blk
+      let cond_exprs = match cond_opt with Some e -> [ e ] | None -> [] in
+      cond_exprs @ List.concat_map stmt_exprs blk
   | OnCollision (_, _, e_opt, blk) -> (
       let rest = List.concat_map stmt_exprs blk in
       match e_opt with Some e -> e :: rest | None -> rest)
@@ -292,27 +282,37 @@ let all_program_exprs prog =
     (match b.mass with Some e -> sub_exprs e | None -> [])
     @ sub_exprs b.pos
     @ (match b.vel with Some e -> sub_exprs e | None -> [])
-    @ sub_exprs b.restitution  
-    @
-    match b.shape with
-    | Circle e -> sub_exprs e
-    | Rectangle (w, h) -> sub_exprs w @ sub_exprs h
+    @ sub_exprs b.restitution
+    @ (match b.shape with
+       | Circle e -> sub_exprs e
+       | Rectangle (w, h) -> sub_exprs w @ sub_exprs h)
+    (* These MUST stay inside body_exprs where 'b' is defined *)
+    @ List.concat_map (fun (_, e) -> sub_exprs e) b.properties
+    @ List.concat_map sub_exprs b.tags
   in
-  let force_exprs f = sub_exprs f.lambda in
+
+  let force_exprs f = 
+    sub_exprs f.lambda 
+    @ (match f.target_tags with Some es -> List.concat_map sub_exprs es | None -> [])
+  in
+
   let global_exprs =
     List.concat_map
       (fun s -> List.concat_map sub_exprs (stmt_exprs s))
       prog.globals
   in
+
   let run_exprs r =
     sub_exprs r.steps @ sub_exprs r.dt
     @ List.concat_map (fun s -> List.concat_map sub_exprs (stmt_exprs s)) r.body
   in
+
+  (* This is the final assembly of all collected expressions *)
   global_exprs
   @ List.concat_map body_exprs prog.bodies
   @ List.concat_map force_exprs prog.forces
   @ run_exprs prog.run
-
+  
 (* div-zero check *)
 let check_div_zero_in_expr expr =
   List.filter_map
@@ -502,7 +502,7 @@ let check_run_block prog =
 
         let rest_errs, final_env = check_stmts new_env rest in
         (name_err @ undef_errs @ type_err @ rest_errs, final_env)
-| If (cond, block, else_blk) :: rest ->
+    | If (cond, block, else_blk) :: rest ->
         (* Added the 3rd argument 'else_blk' *)
         let cond_undef_errs = check_expr env cond in
         let t_cond = infer env bodies prog cond in
@@ -531,92 +531,95 @@ let check_run_block prog =
         ( cond_undef_errs @ cond_type_err @ type_warn @ then_errs @ else_errs
           @ rest_errs,
           final_env )
-| Print es :: rest ->
-      let errs =
-        List.concat_map (fun e ->
-          let undef_errs = check_expr env e in
-          let t = infer env bodies prog e in
-          let type_err =
-            if undef_errs = [] && t = TUnknown then
-              [gen_error "run block: type error in print expression"]
-            else []
-          in
-          undef_errs @ type_err
-        ) es
-      in
-      let rest_errs, final_env = check_stmts env rest in
-      (errs @ rest_errs, final_env)
-
-| Impulse (target_expr, vec_expr) :: rest ->
-    let target_errs = check_expr env target_expr in
-    let target_type_err =
-      let t = infer env bodies prog target_expr in
-      if target_errs = [] && t <> TBody && t <> TUndefined then
-        [ gen_error "run block: impulse target must be a body" ]
-      else []
-    in
-    let vec_errs    = check_expr env vec_expr in
-    let type_err =
-      let t = infer env bodies prog vec_expr in
-      if t <> TTuple && t <> TUndefined then
-        [ gen_error "run block: impulse vector must be a tuple (num, num)" ]
-      else []
-    in
-    let rest_errs, final_env = check_stmts env rest in
-    (target_errs @ target_type_err @ vec_errs @ type_err @ rest_errs, final_env)
-
-| ForEach (v, cond_opt, blk) :: rest ->
-    (* v is bound as TBody inside the block *)
-    let inner_env = Hashtbl.copy env in
-    Hashtbl.replace inner_env v TBody;
-    let cond_errs =
-      match cond_opt with
-      | None -> []
-      | Some cond ->
-          let undef = check_expr inner_env cond in
-          let type_err =
-            if undef = [] then
-              let t = infer inner_env bodies prog cond in
-              if t <> TBool && t <> TUndefined then
-                [ gen_error
-                    (Printf.sprintf
-                       "for_body: condition must be boolean, got %s"
-                       (string_of_ty t)) ]
-              else []
-            else []
-          in
-          undef @ type_err
-    in
-    let blk_errs, _ = check_stmts inner_env blk in
-    let rest_errs, final_env = check_stmts env rest in
-    (cond_errs @ blk_errs @ rest_errs, final_env)
-
-  | OnCollision (v1, v2, cond_opt, blk) :: rest ->
-    (* v1 and v2 are bound as TBody inside the block *)
-    let inner_env = Hashtbl.copy env in
-    Hashtbl.replace inner_env v1 TBody;
-    Hashtbl.replace inner_env v2 TBody;
-    let cond_errs =
-      match cond_opt with
-      | None -> []
-      | Some cond ->
-          let undef = check_expr inner_env cond in
-          let type_err =
-            if undef = [] then
-              let t = infer inner_env bodies prog cond in
-              if t <> TBool && t <> TUndefined then
-                [ gen_error
-                    (Printf.sprintf
-                      "on_collision: condition must be boolean, got %s"
-                      (string_of_ty t)) ]
-              else []
-            else []
-          in
-          undef @ type_err
-    in
-    let blk_errs, _ = check_stmts inner_env blk in
-    let rest_errs, final_env = check_stmts env rest in
-    (cond_errs @ blk_errs @ rest_errs, final_env)
+    | Print es :: rest ->
+        let errs =
+          List.concat_map
+            (fun e ->
+              let undef_errs = check_expr env e in
+              let t = infer env bodies prog e in
+              let type_err =
+                if undef_errs = [] && t = TUnknown then
+                  [ gen_error "run block: type error in print expression" ]
+                else []
+              in
+              undef_errs @ type_err)
+            es
+        in
+        let rest_errs, final_env = check_stmts env rest in
+        (errs @ rest_errs, final_env)
+    | Impulse (target_expr, vec_expr) :: rest ->
+        let target_errs = check_expr env target_expr in
+        let target_type_err =
+          let t = infer env bodies prog target_expr in
+          if target_errs = [] && t <> TBody && t <> TUndefined then
+            [ gen_error "run block: impulse target must be a body" ]
+          else []
+        in
+        let vec_errs = check_expr env vec_expr in
+        let type_err =
+          let t = infer env bodies prog vec_expr in
+          if t <> TTuple && t <> TUndefined then
+            [ gen_error "run block: impulse vector must be a tuple (num, num)" ]
+          else []
+        in
+        let rest_errs, final_env = check_stmts env rest in
+        ( target_errs @ target_type_err @ vec_errs @ type_err @ rest_errs,
+          final_env )
+    | ForEach (v, cond_opt, blk) :: rest ->
+        (* v is bound as TBody inside the block *)
+        let inner_env = Hashtbl.copy env in
+        Hashtbl.replace inner_env v TBody;
+        let cond_errs =
+          match cond_opt with
+          | None -> []
+          | Some cond ->
+              let undef = check_expr inner_env cond in
+              let type_err =
+                if undef = [] then
+                  let t = infer inner_env bodies prog cond in
+                  if t <> TBool && t <> TUndefined then
+                    [
+                      gen_error
+                        (Printf.sprintf
+                           "for_body: condition must be boolean, got %s"
+                           (string_of_ty t));
+                    ]
+                  else []
+                else []
+              in
+              undef @ type_err
+        in
+        let blk_errs, _ = check_stmts inner_env blk in
+        let rest_errs, final_env = check_stmts env rest in
+        (cond_errs @ blk_errs @ rest_errs, final_env)
+    | OnCollision (v1, v2, cond_opt, blk) :: rest ->
+        (* v1 and v2 are bound as TBody inside the block *)
+        let inner_env = Hashtbl.copy env in
+        Hashtbl.replace inner_env v1 TBody;
+        Hashtbl.replace inner_env v2 TBody;
+        let cond_errs =
+          match cond_opt with
+          | None -> []
+          | Some cond ->
+              let undef = check_expr inner_env cond in
+              let type_err =
+                if undef = [] then
+                  let t = infer inner_env bodies prog cond in
+                  if t <> TBool && t <> TUndefined then
+                    [
+                      gen_error
+                        (Printf.sprintf
+                           "on_collision: condition must be boolean, got %s"
+                           (string_of_ty t));
+                    ]
+                  else []
+                else []
+              in
+              undef @ type_err
+        in
+        let blk_errs, _ = check_stmts inner_env blk in
+        let rest_errs, final_env = check_stmts env rest in
+        (cond_errs @ blk_errs @ rest_errs, final_env)
   in
 
   (* Initialize with globals and built-ins *)
@@ -624,7 +627,8 @@ let check_run_block prog =
   Hashtbl.replace env "time" TNum;
   List.iter
     (function
-      | Assign (n, e) -> Hashtbl.replace env n (infer env bodies prog e) | _ -> ())
+      | Assign (n, e) -> Hashtbl.replace env n (infer env bodies prog e)
+      | _ -> ())
     prog.globals;
 
   let errs, _ = check_stmts env prog.run.body in
@@ -671,9 +675,7 @@ let check_shape_dims env bodies prog =
     prog.bodies
 
 let check_body_field_access prog =
-  let find_body name =
-    List.find_opt (fun b -> b.name = name) prog.bodies
-  in
+  let find_body name = List.find_opt (fun b -> b.name = name) prog.bodies in
 
   all_program_exprs prog
   |> List.filter_map (fun expr ->
@@ -681,31 +683,28 @@ let check_body_field_access prog =
       | BodyField (Ident name, field) -> (
           match find_body name with
           | None -> None
-          | Some b ->
-              match field, b.shape, b.body_type with
-
+          | Some b -> (
+              match (field, b.shape, b.body_type) with
               (* shape errors *)
               | Radius, Rectangle _, _ ->
-                  Some (gen_error
-                    (Printf.sprintf
-                      "Body '%s': radius not allowed for rectangle" name))
-
-              | Width, Circle _, _
-              | Height, Circle _, _ ->
-                  Some (gen_error
-                    (Printf.sprintf
-                      "Body '%s': width/height not allowed for circle" name))
-
+                  Some
+                    (gen_error
+                       (Printf.sprintf
+                          "Body '%s': radius not allowed for rectangle" name))
+              | Width, Circle _, _ | Height, Circle _, _ ->
+                  Some
+                    (gen_error
+                       (Printf.sprintf
+                          "Body '%s': width/height not allowed for circle" name))
               (* dynamic-only errors *)
-              | Force, _, Static
-              | Acceleration, _, Static ->
-                  Some (gen_error
-                    (Printf.sprintf
-                      "Body '%s': force/acceleration only allowed for dynamic bodies"
-                      name))
-
-              | _ -> None)
-
+              | Force, _, Static | Acceleration, _, Static ->
+                  Some
+                    (gen_error
+                       (Printf.sprintf
+                          "Body '%s': force/acceleration only allowed for \
+                           dynamic bodies"
+                          name))
+              | _ -> None))
       | _ -> None)
   |> List.sort_uniq compare
 
@@ -768,21 +767,18 @@ let check_body_restitution env bodies prog =
       let t = infer env bodies prog b.restitution in
 
       if t = TUndefined then [] (* bypass like others *)
-
       else if t <> TNum then
         [
           gen_error
-            (Printf.sprintf
-               "Body '%s': restitution must be numeric" b.name);
+            (Printf.sprintf "Body '%s': restitution must be numeric" b.name);
         ]
-
       else
         match b.restitution with
         | Float r when r < 0.0 || r > 1.0 ->
             [
               gen_error
-                (Printf.sprintf
-                   "Body '%s': restitution must be between 0 and 1" b.name);
+                (Printf.sprintf "Body '%s': restitution must be between 0 and 1"
+                   b.name);
             ]
         | _ -> [])
     prog.bodies

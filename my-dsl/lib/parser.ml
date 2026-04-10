@@ -160,8 +160,10 @@ and parse_postfix_expr ps =
   let rec loop acc =
     if check ps DOT then (
       ignore (advance ps);
-      let f = (advance ps).text in
+      let t = advance ps in
+      let f = t.text in
       match f with
+      (* Hardcoded Physics Fields (Map to BodyField) *)
       | "pos" -> loop (BodyField (acc, Pos))
       | "vel" -> loop (BodyField (acc, Vel))
       | "mass" -> loop (BodyField (acc, Mass))
@@ -170,9 +172,12 @@ and parse_postfix_expr ps =
       | "height" -> loop (BodyField (acc, Height))
       | "accel" -> loop (BodyField (acc, Acceleration))
       | "force" -> loop (BodyField (acc, Force))
+      (* Hardcoded Vector Components (Map to Component) *)
       | "x" -> loop (Component (acc, X))
       | "y" -> loop (Component (acc, Y))
-      | _ -> failwith "field")
+      (* Anything else is a Generic Property Access *)
+      | _ -> loop (PropAccess (acc, f))
+    )
     else acc
   in
   loop base
@@ -319,7 +324,7 @@ let rec parse_stmt ps =
       let b = parse_block ps in
       ignore (expect ps RBRACE);
       ForEach (v, tag, b)
- | IMPULSE ->
+  | IMPULSE ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
       let e1 = parse_expr ps in
@@ -332,13 +337,13 @@ let rec parse_stmt ps =
       let v1 = expect_ident ps in
       ignore (expect ps COMMA);
       let v2 = expect_ident ps in
-      let tag = 
+      let tag =
         if check ps LPAREN then (
           ignore (advance ps);
           let cond = parse_expr ps in
           ignore (expect ps RPAREN);
-          Some cond
-        ) else None 
+          Some cond)
+        else None
       in
       ignore (expect ps LBRACE);
       let b = parse_block ps in
@@ -426,31 +431,33 @@ let parse_body ps =
         collect ()
     | _ -> failwith "body tok"
   in
-collect ();
+  collect ();
   ignore (expect ps RBRACE);
 
   (* 1. Safely extract Position and Shape *)
-  let p_val = match !p with 
-    | Some x -> x 
-    | None -> raise (ParseError "Body missing position") 
+  let p_val =
+    match !p with
+    | Some x -> x
+    | None -> raise (ParseError "Body missing position")
   in
-  let s_val = match !s with 
-    | Some x -> x 
-    | None -> raise (ParseError "Body missing shape") 
+  let s_val =
+    match !s with
+    | Some x -> x
+    | None -> raise (ParseError "Body missing shape")
   in
 
   (* 2. Physics Validation (Fixes Tests 22 & 23) *)
   (* Error if velocity exists but mass doesn't *)
-  if (Option.is_some !v) && (Option.is_none !m) then
+  if Option.is_some !v && Option.is_none !m then
     raise (ParseError "Velocity defined without mass");
-  
+
   (* Error if mass exists but velocity doesn't *)
-  if (Option.is_some !m) && (Option.is_none !v) then
+  if Option.is_some !m && Option.is_none !v then
     raise (ParseError "Mass defined without velocity");
 
   (* 3. Determine Body Type: A body is Dynamic ONLY if mass/vel were provided *)
   let is_dynamic = Option.is_some !m && Option.is_some !v in
-  
+
   (* If it's static, mass and vel should stay None to satisfy body_static test *)
   let final_m = if is_dynamic then !m else None in
   let final_v = if is_dynamic then !v else None in
@@ -511,7 +518,7 @@ let parse_window ps =
 
 let parse_program ps =
   let window = parse_window ps in
-  
+
   (* Improved global parser: only triggers if it sees IDENT followed by '=' *)
   let rec parse_globals acc =
     match current_kind ps with

@@ -24,17 +24,16 @@ let write_output code =
 (* emit_expr                                          *)
 (* -------------------------------------------------- *)
 
-
 let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   let rec is_tuple_expr = function
-        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
-        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
-        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Div, _) -> is_tuple_expr a
-        | Unary (_, a) -> is_tuple_expr a
-        | _ -> false
-  in 
+    | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
+    | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
+    | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
+    | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+    | Binary (a, Div, _) -> is_tuple_expr a
+    | Unary (_, a) -> is_tuple_expr a
+    | _ -> false
+  in
   match e with
   | Float f -> Printf.sprintf "%g" f
   | Str s -> Printf.sprintf "\"%s\"" s
@@ -42,82 +41,49 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   | Bool false -> "False"
   | Ident "time" -> "time"
   | Ident name -> name
-
   (* ---------- UNARY ---------- *)
   | Unary (Neg, e) ->
-    let s = emit_expr tenv e in
-    if Hashtbl.find_opt tenv "__tuple_check" = None
-       && is_tuple_expr e
-    then Printf.sprintf "[-(x) for x in (%s)]" s
-    else Printf.sprintf "(-(%s))" s
-
+      let s = emit_expr tenv e in
+      if Hashtbl.find_opt tenv "__tuple_check" = None && is_tuple_expr e then
+        Printf.sprintf "[-(x) for x in (%s)]" s
+      else Printf.sprintf "(-(%s))" s
   | Unary (Posv, e) ->
       let s = emit_expr tenv e in
-      if is_tuple_expr e
-      then Printf.sprintf "[(x) for x in (%s)]" s
+      if is_tuple_expr e then Printf.sprintf "[(x) for x in (%s)]" s
       else Printf.sprintf "(%s)" s
-
-  | Not e ->
-      Printf.sprintf "(not (%s))" (emit_expr tenv e)
-
+  | Not e -> Printf.sprintf "(not (%s))" (emit_expr tenv e)
   (* ---------- FUNCTIONS ---------- *)
-  | Magnitude e ->
-      Printf.sprintf "(length(%s))" (emit_expr tenv e)
-
+  | Magnitude e -> Printf.sprintf "(length(%s))" (emit_expr tenv e)
   | PolarToRec (r, th) ->
-      Printf.sprintf
-        "[(%s) * math.cos((%s)), (%s) * math.sin((%s))]"
-        (emit_expr tenv r)
+      Printf.sprintf "[(%s) * math.cos((%s)), (%s) * math.sin((%s))]"
+        (emit_expr tenv r) (emit_expr tenv th) (emit_expr tenv r)
         (emit_expr tenv th)
-        (emit_expr tenv r)
-        (emit_expr tenv th)
-
   | RecToPolar (x, y) ->
-      Printf.sprintf
-        "[(length([(%s), (%s)])), math.atan2((%s), (%s))]"
+      Printf.sprintf "[(length([(%s), (%s)])), math.atan2((%s), (%s))]"
+        (emit_expr tenv x) (emit_expr tenv y) (emit_expr tenv y)
         (emit_expr tenv x)
-        (emit_expr tenv y)
-        (emit_expr tenv y)
-        (emit_expr tenv x)
-
   (* ---------- TUPLE DETECTION ---------- *)
   | Binary (l, Mul, r) ->
       if is_tuple_expr r then
-        Printf.sprintf "[_sv * (%s) for _sv in (%s)]"
-          (emit_expr tenv l)
+        Printf.sprintf "[_sv * (%s) for _sv in (%s)]" (emit_expr tenv l)
           (emit_expr tenv r)
       else if is_tuple_expr l then
-        Printf.sprintf "[_sv * (%s) for _sv in (%s)]"
-          (emit_expr tenv r)
+        Printf.sprintf "[_sv * (%s) for _sv in (%s)]" (emit_expr tenv r)
           (emit_expr tenv l)
-      else
-        Printf.sprintf "((%s) * (%s))"
-          (emit_expr tenv l)
-          (emit_expr tenv r)
-
+      else Printf.sprintf "((%s) * (%s))" (emit_expr tenv l) (emit_expr tenv r)
   | Binary (l, ((Add | Sub) as op), r) ->
       let op_s = match op with Add -> "+" | Sub -> "-" | _ -> assert false in
       if is_tuple_expr l && is_tuple_expr r then
-        Printf.sprintf "[_a %s _b for _a, _b in zip((%s), (%s))]"
-          op_s
-          (emit_expr tenv l)
-          (emit_expr tenv r)
+        Printf.sprintf "[_a %s _b for _a, _b in zip((%s), (%s))]" op_s
+          (emit_expr tenv l) (emit_expr tenv r)
       else
-        Printf.sprintf "((%s) %s (%s))"
-          (emit_expr tenv l)
-          op_s
+        Printf.sprintf "((%s) %s (%s))" (emit_expr tenv l) op_s
           (emit_expr tenv r)
-
   | Binary (l, Div, r) ->
       if is_tuple_expr l then
-        Printf.sprintf "[_sv / (%s) for _sv in (%s)]"
-          (emit_expr tenv r)
+        Printf.sprintf "[_sv / (%s) for _sv in (%s)]" (emit_expr tenv r)
           (emit_expr tenv l)
-      else
-        Printf.sprintf "((%s) / (%s))"
-          (emit_expr tenv l)
-          (emit_expr tenv r)
-
+      else Printf.sprintf "((%s) / (%s))" (emit_expr tenv l) (emit_expr tenv r)
   (* ---------- OTHER BINOPS ---------- *)
   | Binary (l, op, r) ->
       let s =
@@ -134,28 +100,15 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
         | Ne -> "!="
         | Pow -> "**"
       in
-      Printf.sprintf "((%s) %s (%s))"
-        (emit_expr tenv l)
-        s
-        (emit_expr tenv r)
-
+      Printf.sprintf "((%s) %s (%s))" (emit_expr tenv l) s (emit_expr tenv r)
   (* ---------- LOGICAL ---------- *)
   | Logical (l, And, r) ->
-      Printf.sprintf "((%s) and (%s))"
-        (emit_expr tenv l)
-        (emit_expr tenv r)
-
+      Printf.sprintf "((%s) and (%s))" (emit_expr tenv l) (emit_expr tenv r)
   | Logical (l, Or, r) ->
-      Printf.sprintf "((%s) or (%s))"
-        (emit_expr tenv l)
-        (emit_expr tenv r)
-
+      Printf.sprintf "((%s) or (%s))" (emit_expr tenv l) (emit_expr tenv r)
   (* ---------- TUPLE ---------- *)
   | Tuple (x, y) ->
-      Printf.sprintf "[(%s), (%s)]"
-        (emit_expr tenv x)
-        (emit_expr tenv y)
-
+      Printf.sprintf "[(%s), (%s)]" (emit_expr tenv x) (emit_expr tenv y)
   (* ---------- BODY FIELD ---------- *)
   | BodyField (e, f) ->
       let f_s =
@@ -169,27 +122,19 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
         | Force -> "force"
         | Acceleration -> "accel"
       in
-      Printf.sprintf "((%s)[\"%s\"])"
-        (emit_expr tenv e)
-        f_s
-
+      Printf.sprintf "((%s)[\"%s\"])" (emit_expr tenv e) f_s
   (* ---------- COMPONENT ---------- *)
-  | Component (e, X) ->
-      Printf.sprintf "((%s)[0])" (emit_expr tenv e)
-
-  | Component (e, Y) ->
-      Printf.sprintf "((%s)[1])" (emit_expr tenv e)
-
+  | Component (e, X) -> Printf.sprintf "((%s)[0])" (emit_expr tenv e)
+  | Component (e, Y) -> Printf.sprintf "((%s)[1])" (emit_expr tenv e)
   (* ---------- IF EXPRESSION ---------- *)
   | IfExpr (cond, then_e, else_e) ->
-      Printf.sprintf "((%s) if (%s) else (%s))"
-        (emit_expr tenv then_e)
-        (emit_expr tenv cond)
-        (emit_expr tenv else_e)
+      Printf.sprintf "((%s) if (%s) else (%s))" (emit_expr tenv then_e)
+        (emit_expr tenv cond) (emit_expr tenv else_e)
+  | Lambda _ -> failwith "codegen: Lambda should not appear in emit_expr"
+  | PropAccess (e, prop) ->
+      Printf.sprintf "((%s)[\"%s\"])" (emit_expr tenv e) prop
 
-  | Lambda _ ->
-      failwith "codegen: Lambda should not appear in emit_expr"
-(* -------------------------------------------------- *)
+  (* -------------------------------------------------- *)
 (* emit_header                                        *)
 (* -------------------------------------------------- *)
 
@@ -246,32 +191,35 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
       let format_arg e = Printf.sprintf "_fmt(%s)" (emit_expr tenv e) in
       let args = String.concat ", " (List.map format_arg es) in
       emit (Printf.sprintf "%sprint(%s)" indent args)
-  | ForEach (v, cond_opt, b) ->
-    emit (Printf.sprintf "%sfor %s in _bodies:" indent v);
-    (match cond_opt with
-  | None ->
-        if b = [] then emit (Printf.sprintf "%s    pass" indent)
-        else List.iter (emit_stmt tenv (indent ^ "    ")) b
-  | Some cond ->
-        emit (Printf.sprintf "%s    if %s:" indent (emit_expr tenv cond));
-        if b = [] then emit (Printf.sprintf "%s        pass" indent)
-        else List.iter (emit_stmt tenv (indent ^ "        ")) b)
-
+  | ForEach (v, cond_opt, b) -> (
+      emit (Printf.sprintf "%sfor %s in _bodies:" indent v);
+      match cond_opt with
+      | None ->
+          if b = [] then emit (Printf.sprintf "%s    pass" indent)
+          else List.iter (emit_stmt tenv (indent ^ "    ")) b
+      | Some cond ->
+          emit (Printf.sprintf "%s    if %s:" indent (emit_expr tenv cond));
+          if b = [] then emit (Printf.sprintf "%s        pass" indent)
+          else List.iter (emit_stmt tenv (indent ^ "        ")) b)
   | Impulse (target_expr, vec_expr) ->
-    (* target_expr is an Ident of a body name *)
-    let bname = emit_expr tenv target_expr in
-    let vec   = emit_expr tenv vec_expr in
-    emit (Printf.sprintf "%sif %s[\"type\"] == \"dynamic\":" indent bname);
-    emit (Printf.sprintf "%s    _imp = %s" indent vec);
-    emit (Printf.sprintf "%s    %s[\"vel\"][0] += _imp[0] / %s[\"mass\"]" indent bname bname);
-    emit (Printf.sprintf "%s    %s[\"vel\"][1] += _imp[1] / %s[\"mass\"]" indent bname bname)
-
-  | OnCollision _ -> 
+      (* target_expr is an Ident of a body name *)
+      let bname = emit_expr tenv target_expr in
+      let vec = emit_expr tenv vec_expr in
+      emit (Printf.sprintf "%sif %s[\"type\"] == \"dynamic\":" indent bname);
+      emit (Printf.sprintf "%s    _imp = %s" indent vec);
+      emit
+        (Printf.sprintf "%s    %s[\"vel\"][0] += _imp[0] / %s[\"mass\"]" indent
+           bname bname);
+      emit
+        (Printf.sprintf "%s    %s[\"vel\"][1] += _imp[1] / %s[\"mass\"]" indent
+           bname bname)
+  | OnCollision _ ->
       (* OnCollision is fully handled in emit_simulation's collision-dispatch 
          loop and must never fall through to emit_stmt. Raise so the bug is 
-         visible rather than silently wrong. *) 
-      failwith 
-      "codegen: OnCollision reached emit_stmt — must be handled in emit_simulation only"
+         visible rather than silently wrong. *)
+      failwith
+        "codegen: OnCollision reached emit_stmt — must be handled in \
+         emit_simulation only"
 
 let emit_globals tenv (globals : stmt list) =
   if globals <> [] then begin
@@ -321,6 +269,19 @@ let emit_body tenv (b : body) =
   emit "    \"force\"  : [0.0, 0.0],";
   emit "    \"accel\"  : [0.0, 0.0],";
   emit (Printf.sprintf "    \"restitution\" : %s," (emit_expr tenv b.restitution));
+
+  (* --- NEW: CUSTOM PROPERTIES --- *)
+  emit "    \"properties\" : {";
+  List.iter (fun (name, expr) ->
+    emit (Printf.sprintf "        \"%s\" : %s," name (emit_expr tenv expr))
+  ) b.properties;
+  emit "    },";
+
+  (* --- NEW: TAGS --- *)
+  let tag_list = String.concat ", " (List.map (emit_expr tenv) b.tags) in
+  emit (Printf.sprintf "    \"tags\" : [%s]," tag_list);
+
+  (* --- SHAPE LOGIC --- *)
   List.iter (fun line -> emit ("    " ^ line)) shape_lines;
   emit "}";
   emit_blank ()
@@ -371,9 +332,9 @@ let emit_simulation tenv (r : run) (bodies : body list)
 
   (* apply forces *)
   emit "    # reset forces";
-  List.iter (fun b ->
-    emit (Printf.sprintf "    %s[\"force\"] = [0.0, 0.0]" b.name)
-  ) bodies;
+  List.iter
+    (fun b -> emit (Printf.sprintf "    %s[\"force\"] = [0.0, 0.0]" b.name))
+    bodies;
   emit_blank ();
 
   emit "    # apply forces";
@@ -391,33 +352,36 @@ let emit_simulation tenv (r : run) (bodies : body list)
           (* accumulate force *)
           emit (Printf.sprintf "    if %s[\"type\"] == \"dynamic\":" bname);
           emit (Printf.sprintf "        %s[\"force\"][0] += fx" bname);
-          emit (Printf.sprintf "        %s[\"force\"][1] += fy" bname);
-        )
+          emit (Printf.sprintf "        %s[\"force\"][1] += fy" bname))
         target_names)
     forces;
   emit_blank ();
 
   emit "    # compute acceleration";
-  List.iter (fun b ->
-    emit (Printf.sprintf "    if %s[\"type\"] == \"dynamic\":" b.name);
-    emit (Printf.sprintf
-      "        %s[\"accel\"][0] = %s[\"force\"][0] / %s[\"mass\"]"
-      b.name b.name b.name);
-    emit (Printf.sprintf
-      "        %s[\"accel\"][1] = %s[\"force\"][1] / %s[\"mass\"]"
-      b.name b.name b.name);
-  ) dyn;
+  List.iter
+    (fun b ->
+      emit (Printf.sprintf "    if %s[\"type\"] == \"dynamic\":" b.name);
+      emit
+        (Printf.sprintf
+           "        %s[\"accel\"][0] = %s[\"force\"][0] / %s[\"mass\"]" b.name
+           b.name b.name);
+      emit
+        (Printf.sprintf
+           "        %s[\"accel\"][1] = %s[\"force\"][1] / %s[\"mass\"]" b.name
+           b.name b.name))
+    dyn;
   emit_blank ();
 
   emit "    # update velocity";
-  List.iter (fun b ->
-    emit (Printf.sprintf
-      "    %s[\"vel\"][0] += %s[\"accel\"][0] * dt"
-      b.name b.name);
-    emit (Printf.sprintf
-      "    %s[\"vel\"][1] += %s[\"accel\"][1] * dt"
-      b.name b.name);
-  ) dyn;
+  List.iter
+    (fun b ->
+      emit
+        (Printf.sprintf "    %s[\"vel\"][0] += %s[\"accel\"][0] * dt" b.name
+           b.name);
+      emit
+        (Printf.sprintf "    %s[\"vel\"][1] += %s[\"accel\"][1] * dt" b.name
+           b.name))
+    dyn;
   emit_blank ();
 
   (* update positions *)
@@ -442,17 +406,36 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit "    for _i in range(len(_bodies)):";
   emit "        for _j in range(_i+1, len(_bodies)):";
   emit "            _ba=_bodies[_i]; _bb=_bodies[_j]";
-  emit "            if _ba[\"type\"]==\"static\" and _bb[\"type\"]==\"static\": continue";
+  emit
+    "            if _ba[\"type\"]==\"static\" and _bb[\"type\"]==\"static\": \
+     continue";
   emit "            _hit=False";
-  emit "            if _ba[\"shape\"]==\"circle\" and _bb[\"shape\"]==\"circle\":";
-  emit "                _ddx=_bb[\"pos\"][0]-_ba[\"pos\"][0]; _ddy=_bb[\"pos\"][1]-_ba[\"pos\"][1]";
-  emit "                _hit=(_ddx*_ddx+_ddy*_ddy)**0.5 < _ba[\"radius\"]+_bb[\"radius\"]";
-  emit "            elif _ba[\"shape\"]==\"rectangle\" and _bb[\"shape\"]==\"rectangle\":";
-  emit "                _hit=(abs(_bb[\"pos\"][0]-_ba[\"pos\"][0])<(_ba[\"width\"]+_bb[\"width\"])/2 and abs(_bb[\"pos\"][1]-_ba[\"pos\"][1])<(_ba[\"height\"]+_bb[\"height\"])/2)";
+  emit
+    "            if _ba[\"shape\"]==\"circle\" and _bb[\"shape\"]==\"circle\":";
+  emit
+    "                _ddx=_bb[\"pos\"][0]-_ba[\"pos\"][0]; \
+     _ddy=_bb[\"pos\"][1]-_ba[\"pos\"][1]";
+  emit
+    "                _hit=(_ddx*_ddx+_ddy*_ddy)**0.5 < \
+     _ba[\"radius\"]+_bb[\"radius\"]";
+  emit
+    "            elif _ba[\"shape\"]==\"rectangle\" and \
+     _bb[\"shape\"]==\"rectangle\":";
+  emit
+    "                \
+     _hit=(abs(_bb[\"pos\"][0]-_ba[\"pos\"][0])<(_ba[\"width\"]+_bb[\"width\"])/2 \
+     and \
+     abs(_bb[\"pos\"][1]-_ba[\"pos\"][1])<(_ba[\"height\"]+_bb[\"height\"])/2)";
   emit "            else:";
-  emit "                _cc,_rr=(_ba,_bb) if _ba[\"shape\"]==\"circle\" else (_bb,_ba)";
-  emit "                _cx2=max(_rr[\"pos\"][0]-_rr[\"width\"]/2,min(_cc[\"pos\"][0],_rr[\"pos\"][0]+_rr[\"width\"]/2))";
-  emit "                _cy2=max(_rr[\"pos\"][1]-_rr[\"height\"]/2,min(_cc[\"pos\"][1],_rr[\"pos\"][1]+_rr[\"height\"]/2))";
+  emit
+    "                _cc,_rr=(_ba,_bb) if _ba[\"shape\"]==\"circle\" else \
+     (_bb,_ba)";
+  emit
+    "                \
+     _cx2=max(_rr[\"pos\"][0]-_rr[\"width\"]/2,min(_cc[\"pos\"][0],_rr[\"pos\"][0]+_rr[\"width\"]/2))";
+  emit
+    "                \
+     _cy2=max(_rr[\"pos\"][1]-_rr[\"height\"]/2,min(_cc[\"pos\"][1],_rr[\"pos\"][1]+_rr[\"height\"]/2))";
   emit "                _ddx=_cc[\"pos\"][0]-_cx2; _ddy=_cc[\"pos\"][1]-_cy2";
   emit "                _hit=(_ddx*_ddx+_ddy*_ddy)**0.5 < _cc[\"radius\"]";
   emit "            if _hit: _collided_this_step.add((id(_ba),id(_bb)))";
@@ -502,9 +485,11 @@ let emit_simulation tenv (r : run) (bodies : body list)
     "                        _m2 = _b2[\"mass\"] if _b2[\"type\"] == \
      \"dynamic\" else 1e12";
   emit
-    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / (_m1+_m2)";
+    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / \
+     (_m1+_m2)";
   emit
-    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / (_m1+_m2)";
+    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / \
+     (_m1+_m2)";
   emit "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx";
   emit "                        _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
   emit "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx";
@@ -545,9 +530,11 @@ let emit_simulation tenv (r : run) (bodies : body list)
      \"dynamic\" else 1e12, _b2[\"mass\"] if _b2[\"type\"] == \"dynamic\" else \
      1e12)";
   emit
-    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / (_m1+_m2)";
+    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / \
+     (_m1+_m2)";
   emit
-    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / (_m1+_m2)";
+    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / \
+     (_m1+_m2)";
   emit "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx";
   emit "                        _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
   emit "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx";
@@ -595,9 +582,11 @@ let emit_simulation tenv (r : run) (bodies : body list)
      \"dynamic\" else 1e12, _b2[\"mass\"] if _b2[\"type\"] == \"dynamic\" else \
      1e12)";
   emit
-    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / (_m1+_m2)";
+    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / \
+     (_m1+_m2)";
   emit
-    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / (_m1+_m2)";
+    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / \
+     (_m1+_m2)";
   emit
     "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx; \
      _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
@@ -609,21 +598,23 @@ let emit_simulation tenv (r : run) (bodies : body list)
   (* ---- on_collision handlers ---- *)
   (* Collect all OnCollision stmts from the run block *)
   let collision_handlers =
-    List.filter_map (function
-      | OnCollision (v1, v2, cond_opt, blk) -> Some (v1, v2, cond_opt, blk)
-      | _ -> None)
-    r.body
+    List.filter_map
+      (function
+        | OnCollision (v1, v2, cond_opt, blk) -> Some (v1, v2, cond_opt, blk)
+        | _ -> None)
+      r.body
   in
 
   (* We need to map Python dict references back to source names.
      Emit a reverse-lookup dict: _body_names[id(dict)] = "name" *)
-if collision_handlers <> [] then begin
+  if collision_handlers <> [] then begin
     emit "    # on_collision dispatch";
-    emit (Printf.sprintf "    _body_names = {id(%s): \"%s\"%s}"
-      (List.hd bodies).name (List.hd bodies).name
-      (List.fold_left (fun acc b ->
-           acc ^ Printf.sprintf ", id(%s): \"%s\"" b.name b.name)
-         "" (List.tl bodies)));
+    emit
+      (Printf.sprintf "    _body_names = {id(%s): \"%s\"%s}"
+         (List.hd bodies).name (List.hd bodies).name
+         (List.fold_left
+            (fun acc b -> acc ^ Printf.sprintf ", id(%s): \"%s\"" b.name b.name)
+            "" (List.tl bodies)));
     emit "    for _i in range(len(_bodies)):";
     emit "        for _j in range(_i+1, len(_bodies)):";
     emit "            _b1c = _bodies[_i]";
@@ -636,20 +627,23 @@ if collision_handlers <> [] then begin
     emit "            if _colliding: _active_collisions.add(_pair)";
     emit "            else: _active_collisions.discard(_pair)";
     emit "            if _colliding and not _was:";
-  (* For each handler, match by identity in both orderings — never rebind
+    (* For each handler, match by identity in both orderings — never rebind
       the global body variable, just gate on whether this pair matches. *)
-  List.iter (fun (v1, v2, cond_opt, blk) ->
-      emit (Printf.sprintf
-        "                if (id(_b1c)==id(%s) and id(_b2c)==id(%s)) or (id(_b1c)==id(%s) and id(_b2c)==id(%s)):"
-        v1 v2 v2 v1);
-      (match cond_opt with
-      | None ->
-          List.iter (emit_stmt tenv "                    ") blk
-      | Some cond ->
-          emit (Printf.sprintf "                    if %s:" (emit_expr tenv cond));
-          List.iter (emit_stmt tenv "                        ") blk)
-    ) collision_handlers;
-  emit_blank ()
+    List.iter
+      (fun (v1, v2, cond_opt, blk) ->
+        emit
+          (Printf.sprintf
+             "                if (id(_b1c)==id(%s) and id(_b2c)==id(%s)) or \
+              (id(_b1c)==id(%s) and id(_b2c)==id(%s)):"
+             v1 v2 v2 v1);
+        match cond_opt with
+        | None -> List.iter (emit_stmt tenv "                    ") blk
+        | Some cond ->
+            emit
+              (Printf.sprintf "                    if %s:" (emit_expr tenv cond));
+            List.iter (emit_stmt tenv "                        ") blk)
+      collision_handlers;
+    emit_blank ()
   end;
 
   (* run block statements — skip OnCollision, they were handled above *)

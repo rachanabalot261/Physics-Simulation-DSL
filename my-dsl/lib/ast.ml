@@ -39,6 +39,7 @@ type expr =
   | Str of string
   | Ident of string
   | Bool of bool
+  | PropAccess of expr * string
   | Logical of expr * logop * expr
   | Not of expr
   | Unary of unop * expr
