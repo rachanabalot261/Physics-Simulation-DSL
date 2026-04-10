@@ -24,7 +24,17 @@ let write_output code =
 (* emit_expr                                          *)
 (* -------------------------------------------------- *)
 
+
 let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
+  let rec is_tuple_expr = function
+        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
+        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
+        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Div, _) -> is_tuple_expr a
+        | Unary (_, a) -> is_tuple_expr a
+        | _ -> false
+  in 
   match e with
   | Float f -> Printf.sprintf "%g" f
   | Str s -> Printf.sprintf "\"%s\"" s
@@ -35,9 +45,17 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
 
   (* ---------- UNARY ---------- *)
   | Unary (Neg, e) ->
-      Printf.sprintf "(-(%s))" (emit_expr tenv e)
+    let s = emit_expr tenv e in
+    if Hashtbl.find_opt tenv "__tuple_check" = None
+       && is_tuple_expr e
+    then Printf.sprintf "[-(x) for x in (%s)]" s
+    else Printf.sprintf "(-(%s))" s
+
   | Unary (Posv, e) ->
-      Printf.sprintf "(%s)" (emit_expr tenv e)
+      let s = emit_expr tenv e in
+      if is_tuple_expr e
+      then Printf.sprintf "[(x) for x in (%s)]" s
+      else Printf.sprintf "(%s)" s
 
   | Not e ->
       Printf.sprintf "(not (%s))" (emit_expr tenv e)
@@ -64,14 +82,6 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
 
   (* ---------- TUPLE DETECTION ---------- *)
   | Binary (l, Mul, r) ->
-      let rec is_tuple_expr = function
-        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
-        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
-        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Div, _) -> is_tuple_expr a
-        | _ -> false
-      in
       if is_tuple_expr r then
         Printf.sprintf "[_sv * (%s) for _sv in (%s)]"
           (emit_expr tenv l)
@@ -86,14 +96,6 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
           (emit_expr tenv r)
 
   | Binary (l, ((Add | Sub) as op), r) ->
-      let rec is_tuple_expr = function
-        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
-        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
-        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Div, _) -> is_tuple_expr a
-        | _ -> false
-      in
       let op_s = match op with Add -> "+" | Sub -> "-" | _ -> assert false in
       if is_tuple_expr l && is_tuple_expr r then
         Printf.sprintf "[_a %s _b for _a, _b in zip((%s), (%s))]"
@@ -107,14 +109,6 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
           (emit_expr tenv r)
 
   | Binary (l, Div, r) ->
-      let rec is_tuple_expr = function
-        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
-        | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
-        | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Div, _) -> is_tuple_expr a
-        | _ -> false
-      in
       if is_tuple_expr l then
         Printf.sprintf "[_sv / (%s) for _sv in (%s)]"
           (emit_expr tenv r)
@@ -268,8 +262,9 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
     let bname = emit_expr tenv target_expr in
     let vec   = emit_expr tenv vec_expr in
     emit (Printf.sprintf "%sif %s[\"type\"] == \"dynamic\":" indent bname);
-    emit (Printf.sprintf "%s    %s[\"vel\"][0] += %s[0]" indent bname vec);
-    emit (Printf.sprintf "%s    %s[\"vel\"][1] += %s[1]" indent bname vec)
+    emit (Printf.sprintf "%s    _imp = %s" indent vec);
+    emit (Printf.sprintf "%s    %s[\"vel\"][0] += _imp[0] / %s[\"mass\"]" indent bname bname);
+    emit (Printf.sprintf "%s    %s[\"vel\"][1] += _imp[1] / %s[\"mass\"]" indent bname bname)
 
   | OnCollision _ -> 
       (* OnCollision is fully handled in emit_simulation's collision-dispatch 

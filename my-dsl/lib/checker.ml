@@ -114,7 +114,11 @@ let rec infer env bodies prog expr =
   | Bool _ -> TBool
   | Str _ -> TStr
   | Ident x -> lookup env bodies x
-  | Magnitude e -> if infer env bodies prog e = TTuple then TNum else TUnknown
+  | Magnitude e ->
+    let t = infer env bodies prog e in
+    if t = TUndefined then TUndefined
+    else if t = TTuple then TNum
+    else TUnknown
   | PolarToRec (e1, e2) | RecToPolar (e1, e2) ->
       let t1 = infer env bodies prog e1 in
       let t2 = infer env bodies prog e2 in
@@ -128,8 +132,11 @@ let rec infer env bodies prog expr =
       else if t1 = TNum && t2 = TNum then TTuple
       else TUnknown
   | Unary (_, e) ->
-      let t = infer env bodies prog e in
-      if t = TUndefined then TUndefined else if t = TNum then TNum else TUnknown
+    let t = infer env bodies prog e in
+    if t = TUndefined then TUndefined
+    else if t = TNum   then TNum
+    else if t = TTuple then TTuple
+    else TUnknown
   | Binary (e1, op, e2) ->
     let t1 = infer env bodies prog e1 in
     let t2 = infer env bodies prog e2 in
@@ -285,6 +292,7 @@ let all_program_exprs prog =
     (match b.mass with Some e -> sub_exprs e | None -> [])
     @ sub_exprs b.pos
     @ (match b.vel with Some e -> sub_exprs e | None -> [])
+    @ sub_exprs b.restitution  
     @
     match b.shape with
     | Circle e -> sub_exprs e
@@ -540,8 +548,13 @@ let check_run_block prog =
       (errs @ rest_errs, final_env)
 
 | Impulse (target_expr, vec_expr) :: rest ->
-    (* target must be a body ident, vec must be a tuple *)
     let target_errs = check_expr env target_expr in
+    let target_type_err =
+      let t = infer env bodies prog target_expr in
+      if target_errs = [] && t <> TBody && t <> TUndefined then
+        [ gen_error "run block: impulse target must be a body" ]
+      else []
+    in
     let vec_errs    = check_expr env vec_expr in
     let type_err =
       let t = infer env bodies prog vec_expr in
@@ -550,7 +563,7 @@ let check_run_block prog =
       else []
     in
     let rest_errs, final_env = check_stmts env rest in
-    (target_errs @ vec_errs @ type_err @ rest_errs, final_env)
+    (target_errs @ target_type_err @ vec_errs @ type_err @ rest_errs, final_env)
 
 | ForEach (v, cond_opt, blk) :: rest ->
     (* v is bound as TBody inside the block *)
@@ -903,6 +916,7 @@ let analyse prog =
       check_run_params;
       check_run_block;
       check_all_div_zero;
+      check_globals;
       check_global_reserved;
     ]
   in
