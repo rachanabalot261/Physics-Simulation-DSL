@@ -131,6 +131,10 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
       Printf.sprintf "((%s) if (%s) else (%s))" (emit_expr tenv then_e)
         (emit_expr tenv cond) (emit_expr tenv else_e)
   | Lambda _ -> failwith "codegen: Lambda should not appear in emit_expr"
+  | HasTag (obj_expr, tag_expr) ->
+      let obj_code = emit_expr tenv obj_expr in
+      let tag_code = emit_expr tenv tag_expr in
+      Printf.sprintf "((%s) in (%s)['tags'])" tag_code obj_code
   | PropAccess (e, prop) ->
       Printf.sprintf "((%s)[\"%s\"])" (emit_expr tenv e) prop
 
@@ -280,8 +284,10 @@ let emit_body tenv (b : body) =
   emit "    },";
 
   (* --- NEW: TAGS --- *)
-  let tag_list = String.concat ", " (List.map (emit_expr tenv) b.tags) in
-  emit (Printf.sprintf "    \"tags\" : [%s]," tag_list);
+  let tags_code =
+    "[" ^ String.concat ", " (List.map (emit_expr tenv) b.tags) ^ "]"
+  in
+  emit (Printf.sprintf "    \"tags\": %s," tags_code);
 
   (* --- SHAPE LOGIC --- *)
   List.iter (fun line -> emit ("    " ^ line)) shape_lines;

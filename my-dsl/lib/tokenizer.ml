@@ -17,6 +17,7 @@ type token_kind =
   | TARGETS
   | TARGET_TAGS
   | TAGS
+  | HASTAG
   | RESTITUTION
   | TIME
   | FOREACH
@@ -157,6 +158,7 @@ let rec tokenize chars =
         | "else" -> ELSE
         | "time" -> TIME
         | "targets" -> TARGETS
+        | "hastag" -> HASTAG
         | "target_tags" -> TARGET_TAGS
         | "tags" -> TAGS
         | "restitution" -> RESTITUTION
@@ -197,6 +199,7 @@ let kind_to_string = function
   | TIME -> "TIME"
   | TARGETS -> "TARGETS"
   | TARGET_TAGS -> "TARGET_TAGS"
+  | HASTAG -> "HASTAG"
   | TAGS -> "TAGS"
   | RESTITUTION -> "RESTITUTION"
   | FOREACH -> "FOREACH"

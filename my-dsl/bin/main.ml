@@ -17,7 +17,6 @@ let () =
   (* Step 2 - parse *)
   match parse source_game with
   | exception ParseError msg -> Printf.printf "ParseError: %s\n" msg
-
   | prog ->
       (* Step 3 - print AST *)
       Printer.print_program prog;

@@ -53,6 +53,7 @@ let rec string_of_expr = function
       "polar_to_rec(" ^ string_of_expr r ^ ", " ^ string_of_expr th ^ ")"
   | RecToPolar (x, y) ->
       "rec_to_polar(" ^ string_of_expr x ^ ", " ^ string_of_expr y ^ ")"
+  | HasTag (e, tag) -> string_of_expr e ^ ".has_tag(" ^ string_of_expr tag ^ ")"
   | PropAccess (e, prop) -> string_of_expr e ^ "." ^ prop
 
 let string_of_shape = function

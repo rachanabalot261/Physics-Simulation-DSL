@@ -40,6 +40,7 @@ type expr =
   | Ident of string
   | Bool of bool
   | PropAccess of expr * string
+  | HasTag of expr * expr
   | Logical of expr * logop * expr
   | Not of expr
   | Unary of unop * expr

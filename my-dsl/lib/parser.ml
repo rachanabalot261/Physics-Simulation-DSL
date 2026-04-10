@@ -175,8 +175,13 @@ and parse_postfix_expr ps =
       (* Hardcoded Vector Components (Map to Component) *)
       | "x" -> loop (Component (acc, X))
       | "y" -> loop (Component (acc, Y))
+      | "hastag" ->
+          ignore (expect ps LPAREN);
+          let tag_expr = parse_expr ps in
+          ignore (expect ps RPAREN);
+          loop (HasTag (acc, tag_expr))
       (* Anything else is a Generic Property Access *)
-      | _ -> loop (PropAccess(acc, f)))
+      | _ -> loop (PropAccess (acc, f)))
     else acc
   in
   loop base
@@ -310,15 +315,16 @@ let rec parse_stmt ps =
       Print (parse_expr_list ps)
   | FOREACH ->
       ignore (advance ps);
-      ignore (expect ps LPAREN); (* Start of the argument list *)
+      ignore (expect ps LPAREN);
+      (* Start of the argument list *)
       let v = expect_ident ps in
       let tag =
         if check ps COMMA then (
           ignore (advance ps);
-          Some (parse_expr ps) 
-        ) else None
+          Some (parse_expr ps))
+        else None
       in
-      ignore (expect ps RPAREN); 
+      ignore (expect ps RPAREN);
       ignore (expect ps LBRACE);
       let b = parse_block ps in
       ignore (expect ps RBRACE);
@@ -337,12 +343,12 @@ let rec parse_stmt ps =
       let v1 = expect_ident ps in
       ignore (expect ps COMMA);
       let v2 = expect_ident ps in
-      let tag = 
+      let tag =
         if check ps COMMA then (
           ignore (advance ps);
-          Some (parse_expr ps)
-        ) else None 
-      in 
+          Some (parse_expr ps))
+        else None
+      in
       ignore (expect ps RPAREN);
       ignore (expect ps LBRACE);
       let b = parse_block ps in

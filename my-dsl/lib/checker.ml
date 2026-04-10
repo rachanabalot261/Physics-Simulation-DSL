@@ -225,6 +225,12 @@ let rec infer env bodies prog expr =
   | PropAccess (e, _) ->
       let t = infer env bodies prog e in
       if t = TBody then TUnknown else TUndefined
+  | HasTag (e, tag) ->
+      let t_body = infer env bodies prog e in
+      let t_tag = infer env bodies prog tag in
+      if t_body = TUndefined || t_tag = TUndefined then TUndefined
+      else if t_body = TBody then TBool
+      else TUnknown
   | Lambda _ -> TUnknown
 
 (* 4. Fixed free_idents to be exhaustive *)
@@ -242,6 +248,7 @@ let rec free_idents bound expr =
   | IfExpr (c, t, e) ->
       free_idents bound c @ free_idents bound t @ free_idents bound e
   | PropAccess (e, _) -> free_idents bound e
+  | HasTag (e, tag) -> free_idents bound e @ free_idents bound tag
 
 let rec sub_exprs expr =
   expr
@@ -250,10 +257,16 @@ let rec sub_exprs expr =
   | Binary (l, _, r)
   | Logical (l, _, r)
   | Tuple (l, r)
+  | HasTag (l, r)
   | PolarToRec (l, r)
   | RecToPolar (l, r) ->
       sub_exprs l @ sub_exprs r
-  | Unary (_, e) | Not e | BodyField (e, _) | Component (e, _) | Magnitude e ->
+  | Unary (_, e)
+  | Not e
+  | BodyField (e, _)
+  | Component (e, _)
+  | Magnitude e
+  | PropAccess (e, _) ->
       sub_exprs e
   | IfExpr (c, t, e) -> sub_exprs c @ sub_exprs t @ sub_exprs e
   | Lambda (_, _, body) -> sub_exprs body
