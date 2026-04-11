@@ -212,15 +212,19 @@ and parse_primary ps =
   | POLAR_TO_REC ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
-      let x = parse_expr ps in
+      let r = parse_expr ps in
+      ignore (expect ps COMMA);
+      let th = parse_expr ps in
       ignore (expect ps RPAREN);
-      PolarToRec (x)
+      PolarToRec (Tuple (r, th))
   | REC_TO_POLAR ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
       let x = parse_expr ps in
+      ignore (expect ps COMMA);
+      let y = parse_expr ps in
       ignore (expect ps RPAREN);
-      RecToPolar(x)
+      RecToPolar (Tuple (x, y))
   | IDENT n ->
       ignore (advance ps);
       Ident n
@@ -352,8 +356,16 @@ let rec parse_stmt ps =
       OnCollision (v1, v2, tag, b)
   | IDENT n ->
       ignore (advance ps);
-      ignore (expect ps ASSIGN);
-      Assign (n, parse_expr ps)
+      if check ps DOT then begin
+        ignore (advance ps);
+        (* Property name may tokenize as a keyword (vel, pos, etc.) — read raw text *)
+        let prop = (advance ps).text in
+        ignore (expect ps ASSIGN);
+        PropAssign (Ident n, prop, parse_expr ps)
+      end else begin
+        ignore (expect ps ASSIGN);
+        Assign (n, parse_expr ps)
+      end
   | _ -> failwith "stmt"
 
 and parse_block ps =

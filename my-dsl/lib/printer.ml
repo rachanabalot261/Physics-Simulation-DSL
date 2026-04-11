@@ -49,10 +49,8 @@ let rec string_of_expr = function
       ^ string_of_expr e ^ ")"
   | Lambda (p, _, b) -> "(" ^ p ^ ") { " ^ string_of_expr b ^ " }"
   | Magnitude e -> "mag(" ^ string_of_expr e ^ ")"
-  | PolarToRec (r) ->
-      "polar_to_rec(" ^ string_of_expr r ^ ", " ^ ")"
-  | RecToPolar (x) ->
-      "rec_to_polar(" ^ string_of_expr x ^ ", " ^ ")"
+  | PolarToRec e -> "polar_to_rec(" ^ string_of_expr e ^ ")"
+  | RecToPolar e -> "rec_to_polar(" ^ string_of_expr e ^ ")"
   | HasTag (e, tag) -> string_of_expr e ^ ".has_tag(" ^ string_of_expr tag ^ ")"
   | PropAccess (e, prop) -> string_of_expr e ^ "." ^ prop
 
@@ -97,6 +95,8 @@ let rec string_of_stmt indent s =
       pad ^ "oncollision " ^ id1 ^ ", " ^ id2 ^ cond_s ^ " {\n"
       ^ String.concat "\n" (List.map (string_of_stmt (indent + 2)) blk)
       ^ "\n" ^ pad ^ "}"
+  | PropAssign (body_expr, prop, rhs) ->
+      pad ^ string_of_expr body_expr ^ "." ^ prop ^ " = " ^ string_of_expr rhs
 
 let print_program prog =
   Printf.printf "=== PROGRAM AST ===\n\n";

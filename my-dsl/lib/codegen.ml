@@ -58,17 +58,15 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   | Not e -> Printf.sprintf "(not (%s))" (emit_expr tenv e)
   (* ---------- FUNCTIONS ---------- *)
   | Magnitude e -> Printf.sprintf "(length(%s))" (emit_expr tenv e)
-  | PolarToRec e ->
-    let v = emit_expr tenv e in
-    Printf.sprintf
-      "[(%s)[0] * math.cos((%s)[1]), (%s)[0] * math.sin((%s)[1])]"
-      v v v v
+| PolarToRec e ->
+    let s = emit_expr tenv e in
+    Printf.sprintf "[(%s)[0] * math.cos((%s)[1]), (%s)[0] * math.sin((%s)[1])]"
+      s s s s
+| RecToPolar e ->
+    let s = emit_expr tenv e in
+    Printf.sprintf "[(length([(%s)[0], (%s)[1]])), math.atan2((%s)[1], (%s)[0])]"
+      s s s s
 
-  | RecToPolar e ->
-      let v = emit_expr tenv e in
-      Printf.sprintf
-        "[length(%s), math.atan2((%s)[1], (%s)[0])]"
-        v v v
   (* ---------- TUPLE DETECTION ---------- *)
   | Binary (l, Mul, r) ->
       if is_tuple_expr r then
@@ -202,6 +200,21 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
     in
     if is_tuple_expr e then Hashtbl.replace tenv name Checker.TTuple;
     emit (Printf.sprintf "%s%s = %s" indent name (emit_expr tenv e))
+  | PropAssign (body_expr, prop, rhs) ->
+      let b = emit_expr tenv body_expr in
+      let v = emit_expr tenv rhs in
+      let rec is_tuple_expr = function
+        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
+        | Ident n -> (match Hashtbl.find_opt tenv n with
+            | Some Checker.TTuple -> true | _ -> false)
+        | Binary (a, (Add | Sub), b) -> is_tuple_expr a && is_tuple_expr b
+        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+        | Binary (a, Div, _) -> is_tuple_expr a
+        | Unary (_, a) -> is_tuple_expr a
+        | _ -> false
+      in
+      ignore is_tuple_expr;
+      emit (Printf.sprintf "%s%s[\"%s\"] = %s" indent b prop v)
   | If (cond, blk, else_blk) -> (
       emit (Printf.sprintf "%sif %s:" indent (emit_expr tenv cond));
       if blk = [] then emit (Printf.sprintf "%s    pass" indent)

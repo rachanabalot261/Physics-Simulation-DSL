@@ -98,6 +98,7 @@ type window = { width : expr; height : expr }
 (* -------------------------------------------------- *)
 type stmt =
   | Assign of string * expr
+  | PropAssign of expr * string * expr
   | If of expr * block * block option
   | Print of expr list
   | ForEach of string * expr option * block

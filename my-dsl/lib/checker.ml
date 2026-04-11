@@ -306,6 +306,7 @@ let rec stmt_exprs = function
   | OnCollision (_, _, e_opt, blk) -> (
       let rest = List.concat_map stmt_exprs blk in
       match e_opt with Some e -> e :: rest | None -> rest)
+  | PropAssign (body_expr, _, rhs) -> [ body_expr; rhs ]
 
 let all_program_exprs prog =
   let body_exprs b =
@@ -654,6 +655,18 @@ let check_run_block prog =
         let blk_errs, _ = check_stmts inner_env blk in
         let rest_errs, final_env = check_stmts env rest in
         (cond_errs @ blk_errs @ rest_errs, final_env)
+    | PropAssign (body_expr, prop, rhs) :: rest ->
+        let body_errs = check_expr env body_expr in
+        let rhs_errs  = check_expr env rhs in
+        let protected = ["pos";"vel";"mass";"radius";"width";"height";"force";"accel"] in
+        let protect_err =
+          if List.mem prop protected then
+            [ gen_error (Printf.sprintf
+                "run block: cannot assign to read-only physics field '%s'" prop) ]
+          else []
+        in
+        let rest_errs, final_env = check_stmts env rest in
+        (body_errs @ rhs_errs @ protect_err @ rest_errs, final_env)
   in
 
   (* Initialize with globals and built-ins *)
@@ -946,6 +959,45 @@ let check_global_reserved prog =
       | _ -> None)
     prog.globals
 
+(* set of read-only bodyfields *)
+let protected_fields =
+  [ "pos"; "vel"; "mass"; "radius"; "width"; "height"; "force"; "accel" ]
+
+let check_prop_assigns prog =
+  let body_set = get_body_set prog in
+  let rec check_block stmts =
+    List.concat_map (fun s -> match s with
+      | PropAssign (Ident bname, prop, _) ->
+          if List.mem prop protected_fields then
+            [ gen_error (Printf.sprintf
+                "Cannot assign to '%s.%s': '%s' is a read-only physics field"
+                bname prop prop) ]
+          else if not (StringSet.mem bname body_set) then
+            [ gen_error (Printf.sprintf
+                "PropAssign: '%s' is not a declared body" bname) ]
+          else
+            (* Warn if the property wasn't declared on the body *)
+            let body = List.find_opt (fun b -> b.name = bname) prog.bodies in
+            (match body with
+             | Some b when not (List.mem_assoc prop b.properties) ->
+                 [ gen_warn (Printf.sprintf
+                     "Body '%s': assigning to undeclared property '%s'"
+                     bname prop) ]
+             | _ -> [])
+      | PropAssign (_, prop, _) ->
+          if List.mem prop protected_fields then
+            [ gen_error (Printf.sprintf
+                "Cannot assign to read-only physics field '%s'" prop) ]
+          else []
+      | If (_, t, e) ->
+          check_block t @ (match e with Some b -> check_block b | None -> [])
+      | ForEach (_, _, b) -> check_block b
+      | OnCollision (_, _, _, b) -> check_block b
+      | _ -> []
+    ) stmts
+  in
+  check_block prog.run.body
+
 (* all checks *)
 let analyse prog =
   let bodies_set = get_body_set prog in
@@ -1010,6 +1062,7 @@ let analyse prog =
       check_all_div_zero;
       check_globals;
       check_global_reserved;
+      check_prop_assigns;
     ]
   in
 

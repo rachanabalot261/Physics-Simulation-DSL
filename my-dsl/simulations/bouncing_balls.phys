@@ -1,62 +1,64 @@
-800.0 600.0
+1024.0 768.0
 
-# Globals
-G = 15000.0
+drag = 0.5
+player_score = 0.0
 
-# Bodies
-body star {
-    mass = 100.0
-    pos = (400.0, 300.0)
+# Static boundaries
+body wall_left {
+    pos = (10.0, 384.0)
+    shape = box(20.0, 768.0)
+    restitution = 0.9
+}
+
+body wall_right {
+    pos = (1014.0, 384.0)
+    shape = box(20.0, 768.0)
+    restitution = 0.9
+}
+
+# Dynamic projectile
+body cue {
+    mass = 1.0
+    pos = (200.0, 384.0)
     vel = (0.0, 0.0)
-    shape = circle(25.0)
-    restitution = 0.8
+    shape = circle(15.0)
+    restitution = 0.9
+    tags = ("player")
 }
 
-body planet {
-    mass = 2.0
-    pos = (200.0, 300.0)
-    vel = (0.0, 75.0)
-    shape = circle(10.0)
-    restitution = 0.8
+# Dynamic target
+body target_ball {
+    mass = 1.0
+    pos = (700.0, 384.0)
+    vel = (0.0, 0.0)
+    shape = circle(15.0)
+    restitution = 0.9
+    tags = ("target")
 }
 
-body moon {
-    mass = 0.2
-    pos = (180.0, 300.0)
-    vel = (0.0, 110.0)
-    shape = circle(4.0)
-    restitution = 0.8
+# Apply global friction/drag to all dynamic bodies
+force {
+    (b) {
+        b.vel * -drag
+    }
 }
 
-# Simulation Configuration
-# Note: The parser explicitly reads the run configuration inside the braces, 
-# and then parses the simulation logic directly after the closing brace.
 run {
-    steps = 10000.0
+    steps = 2000.0
     dt = 0.016
 }
 
-# N-Body Gravity Loop
-foreach (b1) {
-    foreach (b2) {
-        
-        # Get the directional vector and the distance between the two bodies
-        r_vec = b2.pos - b1.pos
-        dist = mag(r_vec)
+# Strike the cue ball at the start of the simulation
+if time < 0.02 {
+    impulse(cue, polar_to_rec(800.0, 0.0))
+}
 
-        # Distance check avoids self-gravity (dist == 0) and softens collision singularities
-        if dist > 2.0 {
-            
-            # F_scalar = (G * m1 * m2) / dist^2
-            # We divide by dist^3 because we are multiplying by the unnormalized r_vec
-            f_mag = (G * b1.mass * b2.mass) / (dist ^ 3.0)
-            
-            # F_vector = r_vec * F_scalar
-            f_vec = r_vec * f_mag
-            
-            # Apply force as an impulse. 
-            # The code generator automatically checks for "dynamic" types and divides by mass.
-            impulse(b1, f_vec * dt)
-        }
-    }
+# Detect specific interactions
+oncollision(cue, target_ball) {
+    print("Direct hit at time:", time)
+    player_score = player_score + 10.0
+}
+
+oncollision(target_ball, wall_right) {
+    print("Target hit the right wall! Cue score:", player_score)
 }
