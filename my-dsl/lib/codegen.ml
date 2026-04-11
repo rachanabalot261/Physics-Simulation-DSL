@@ -136,7 +136,7 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
       let tag_code = emit_expr tenv tag_expr in
       Printf.sprintf "((%s) in (%s)['tags'])" tag_code obj_code
   | PropAccess (e, prop) ->
-      Printf.sprintf "((%s)[\"%s\"])" (emit_expr tenv e) prop
+    Printf.sprintf "((%s)[\"properties\"][\"%s\"])" (emit_expr tenv e) prop
 
 (* -------------------------------------------------- *)
 (* emit_header                                        *)
