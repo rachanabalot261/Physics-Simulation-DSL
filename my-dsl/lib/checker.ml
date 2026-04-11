@@ -222,9 +222,27 @@ let rec infer env bodies prog expr =
             match field with
             | Pos | Vel | Force | Acceleration -> TTuple
             | Mass | Radius | Width | Height -> TNum))
-  | PropAccess (e, _) ->
-      let t = infer env bodies prog e in
-      if t = TBody then TUnknown else TUndefined
+  | PropAccess (e, prop) ->
+  let t_e = infer env bodies prog e in
+
+  if t_e = TUndefined then TUndefined
+  else if t_e <> TBody then TUnknown
+  else
+    (match e with
+    | Ident name when StringSet.mem name bodies ->
+        (* DIRECT BODY *)
+        (match find_body prog name with
+         | Some b ->
+             (match List.assoc_opt prop b.properties with
+              | Some expr ->
+                  let t = infer env bodies prog expr in
+                  if t = TUndefined then TUndefined else t
+              | None -> TUndefined)
+         | None -> TUnknown)
+
+    | _ ->
+        (* VARIABLE BODY → no existence check *)
+        TUnknown)
   | HasTag (e, tag) ->
     let t_body = infer env bodies prog e in
     let t_tag = infer env bodies prog tag in
@@ -837,6 +855,8 @@ let check_body_properties_types env bodies prog =
     ) b.properties
   ) prog.bodies
 
+
+
 let check_body_tags_types env bodies prog =
   List.concat_map (fun b ->
     List.filter_map (fun e ->
@@ -848,6 +868,31 @@ let check_body_tags_types env bodies prog =
     ) b.tags
   ) prog.bodies
 (* run param checks *)
+let check_property_access env bodies prog =
+  all_program_exprs prog
+  |> List.filter_map (fun e ->
+      match e with
+      | PropAccess (obj, prop) ->
+          let t_obj = infer env bodies prog obj in
+
+          if t_obj = TUndefined then None
+          else if t_obj <> TBody then
+            Some (gen_error "Property access on non-body expression")
+          else
+            (match obj with
+            | Ident name when StringSet.mem name bodies ->
+                (* ONLY check direct body *)
+                (match find_body prog name with
+                 | Some b ->
+                     if List.exists (fun (p, _) -> p = prop) b.properties then None
+                     else
+                       Some (gen_error (Printf.sprintf
+                         "Unknown property '%s' in body '%s'" prop name))
+                 | None -> None)
+
+            | _ ->
+                None)
+      | _ -> None)
 let check_run_params prog =
   let steps_err =
     match prog.run.steps with
@@ -953,6 +998,7 @@ let analyse prog =
       (fun p -> check_body_vectors env bodies_set p);
       (fun p -> check_body_properties_types env bodies_set p);
       (fun p -> check_body_tags_types env bodies_set p);
+      (fun p -> check_property_access env bodies_set p);
       (* Changed to bodies_set *)
       check_run_params;
       check_run_block;
