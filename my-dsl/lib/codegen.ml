@@ -152,6 +152,7 @@ let emit_header tenv (w : window) =
   emit "import sys";
   emit_blank ();
   emit "pygame.init()";
+  emit "font = pygame.font.SysFont(None, 24)";
   emit
     (Printf.sprintf "WIDTH, HEIGHT = %s, %s" (emit_expr tenv w.width)
        (emit_expr tenv w.height));
@@ -636,6 +637,11 @@ let emit_simulation tenv (r : run) (bodies : body list)
       emit (Printf.sprintf "        pygame.draw.rect(screen, %s, rect)" colour))
     bodies;
   emit_blank ();
+  emit "    # draw time";
+  emit "    time_text = font.render(f'Time: {time:.2f}', True, (255,255,0))";
+  emit "    text_rect = time_text.get_rect(topleft=(10,10))";
+  emit "    pygame.draw.rect(screen, (0,0,0), text_rect.inflate(10,10))";
+  emit "    screen.blit(time_text, (10, 10))";
   emit "    pygame.display.flip()";
   emit "    clock.tick(int(1/dt))";
   emit_blank ();
