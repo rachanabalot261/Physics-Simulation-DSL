@@ -355,17 +355,11 @@ let rec parse_stmt ps =
       let v1 = expect_ident ps in
       ignore (expect ps COMMA);
       let v2 = expect_ident ps in
-      let tag =
-        if check ps COMMA then (
-          ignore (advance ps);
-          Some (parse_expr ps))
-        else None
-      in
       ignore (expect ps RPAREN);
       ignore (expect ps LBRACE);
       let b = parse_block ps in
       ignore (expect ps RBRACE);
-      OnCollision (v1, v2, tag, b)
+      OnCollision (v1, v2, b)
   | IDENT n ->
       ignore (advance ps);
       if check ps DOT then begin

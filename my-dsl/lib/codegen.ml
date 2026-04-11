@@ -177,6 +177,8 @@ let emit_header tenv (w : window) =
   emit "    if isinstance(v, list) and len(v) == 2:";
   emit "        return f'[{float(v[0]):.3f}, {float(v[1]):.3f}]'";
   emit "    return v";
+  emit "def _collided(a, b, S):";
+  emit "    return (id(a), id(b)) in S or (id(b), id(a)) in S";
   emit_blank ()
 
 (* -------------------------------------------------- *)
@@ -250,13 +252,13 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
       emit
         (Printf.sprintf "%s    %s[\"vel\"][1] += _imp[1] / %s[\"mass\"]" indent
            bname bname)
-  | OnCollision _ ->
-      (* OnCollision is fully handled in emit_simulation's collision-dispatch 
-         loop and must never fall through to emit_stmt. Raise so the bug is 
-         visible rather than silently wrong. *)
-      failwith
-        "codegen: OnCollision reached emit_stmt — must be handled in \
-         emit_simulation only"
+  | OnCollision (v1, v2, blk) ->
+      emit
+        (Printf.sprintf
+           "%sif _collided(%s, %s, _collisions):"
+           indent v1 v2);
+      List.iter (emit_stmt tenv (indent ^ "    ")) blk
+    
 
 let emit_globals tenv (globals : stmt list) =
   if globals <> [] then begin
@@ -357,7 +359,6 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit (Printf.sprintf "steps = int(%s)" (emit_expr tenv r.steps));
   emit "step  = 0";
   emit "time  = 0.0";
-  emit "_active_collisions = set()";
   emit_blank ();
   emit "running = True";
   emit "while running and step < steps:";
@@ -439,49 +440,11 @@ let emit_simulation tenv (r : run) (bodies : body list)
     dyn;
 
   emit "    # collision detection and elastic response";
+  emit "    _collisions = set()";
   emit
     ("    _bodies = ["
     ^ String.concat ", " (List.map (fun b -> b.name) bodies)
     ^ "]");
-  (* detect overlaps BEFORE physics resolution moves bodies apart *)
-  emit "    _collided_this_step = set()";
-  emit "    for _i in range(len(_bodies)):";
-  emit "        for _j in range(_i+1, len(_bodies)):";
-  emit "            _ba=_bodies[_i]; _bb=_bodies[_j]";
-  emit
-    "            if _ba[\"type\"]==\"static\" and _bb[\"type\"]==\"static\": \
-     continue";
-  emit "            _hit=False";
-  emit
-    "            if _ba[\"shape\"]==\"circle\" and _bb[\"shape\"]==\"circle\":";
-  emit
-    "                _ddx=_bb[\"pos\"][0]-_ba[\"pos\"][0]; \
-     _ddy=_bb[\"pos\"][1]-_ba[\"pos\"][1]";
-  emit
-    "                _hit=(_ddx*_ddx+_ddy*_ddy)**0.5 < \
-     _ba[\"radius\"]+_bb[\"radius\"]";
-  emit
-    "            elif _ba[\"shape\"]==\"rectangle\" and \
-     _bb[\"shape\"]==\"rectangle\":";
-  emit
-    "                \
-     _hit=(abs(_bb[\"pos\"][0]-_ba[\"pos\"][0])<(_ba[\"width\"]+_bb[\"width\"])/2 \
-     and \
-     abs(_bb[\"pos\"][1]-_ba[\"pos\"][1])<(_ba[\"height\"]+_bb[\"height\"])/2)";
-  emit "            else:";
-  emit
-    "                _cc,_rr=(_ba,_bb) if _ba[\"shape\"]==\"circle\" else \
-     (_bb,_ba)";
-  emit
-    "                \
-     _cx2=max(_rr[\"pos\"][0]-_rr[\"width\"]/2,min(_cc[\"pos\"][0],_rr[\"pos\"][0]+_rr[\"width\"]/2))";
-  emit
-    "                \
-     _cy2=max(_rr[\"pos\"][1]-_rr[\"height\"]/2,min(_cc[\"pos\"][1],_rr[\"pos\"][1]+_rr[\"height\"]/2))";
-  emit "                _ddx=_cc[\"pos\"][0]-_cx2; _ddy=_cc[\"pos\"][1]-_cy2";
-  emit "                _hit=(_ddx*_ddx+_ddy*_ddy)**0.5 < _cc[\"radius\"]";
-  emit "            if _hit: _collided_this_step.add((id(_ba),id(_bb)))";
-  emit_blank ();
   emit "    for _i in range(len(_bodies)):";
   emit "        for _j in range(_i+1, len(_bodies)):";
   emit "            _b1 = _bodies[_i]";
@@ -506,6 +469,7 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit "                    _v1n = _b1[\"vel\"][0]*_nx + _b1[\"vel\"][1]*_ny";
   emit "                    _v2n = _b2[\"vel\"][0]*_nx + _b2[\"vel\"][1]*_ny";
   emit "                    if _v1n - _v2n > 0:";
+  emit "                        _collisions.add((id(_b1), id(_b2)))";
   emit "                        _overlap = _min_d - _dist";
   emit
     "                        if _b1[\"type\"] == \"dynamic\" and _b2[\"type\"] \
@@ -554,6 +518,7 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit "                    _v1n = _b1[\"vel\"][0]*_nx + _b1[\"vel\"][1]*_ny";
   emit "                    _v2n = _b2[\"vel\"][0]*_nx + _b2[\"vel\"][1]*_ny";
   emit "                    if _v1n - _v2n > 0:";
+  emit "                        _collisions.add((id(_b1), id(_b2)))";
   emit
     "                        if _b1[\"type\"] == \"dynamic\" and _b2[\"type\"] \
      == \"dynamic\":";
@@ -601,6 +566,7 @@ let emit_simulation tenv (r : run) (bodies : body list)
     "                    _v2n = (_b2[\"vel\"][0]*_nx + _b2[\"vel\"][1]*_ny) if \
      _b2[\"type\"] == \"dynamic\" else 0.0";
   emit "                    if _v1n - _v2n < 0:";
+  emit "                        _collisions.add((id(_b1), id(_b2)))";
   emit "                        _overlap = _b1[\"radius\"] - _dist";
   emit
     "                        if _b1[\"type\"] == \"dynamic\" and _b2[\"type\"] \
@@ -637,92 +603,9 @@ let emit_simulation tenv (r : run) (bodies : body list)
      _b2[\"vel\"][1] += (_nv2 - _v2n) * _ny";
   emit_blank ();
 
-  (* ---- on_collision handlers ---- *)
-  (* Recursively collect OnCollision handlers, carrying any wrapping If condition *)
-  let rec collect_collision_handlers outer_cond stmts =
-    List.concat_map (function
-      | OnCollision (v1, v2, _inner_cond, blk) ->
-          [(v1, v2, outer_cond, blk)]
-      | If (cond, blk, None) ->
-          collect_collision_handlers (Some cond) blk
-      | If (cond, blk, Some eblk) ->
-          collect_collision_handlers (Some cond) blk @
-          collect_collision_handlers (Some (Not cond)) eblk
-      | _ -> [])
-    stmts
-  in
-  let collision_handlers = collect_collision_handlers None r.body in
 
-  (* We need to map Python dict references back to source names.
-     Emit a reverse-lookup dict: _body_names[id(dict)] = "name" *)
-  if collision_handlers <> [] then begin
-    emit "    # on_collision dispatch";
-    emit
-      (Printf.sprintf "    _body_names = {id(%s): \"%s\"%s}"
-         (List.hd bodies).name (List.hd bodies).name
-         (List.fold_left
-            (fun acc b -> acc ^ Printf.sprintf ", id(%s): \"%s\"" b.name b.name)
-            "" (List.tl bodies)));
-    emit "    for _i in range(len(_bodies)):";
-    emit "        for _j in range(_i+1, len(_bodies)):";
-    emit "            _b1c = _bodies[_i]";
-    emit "            _b2c = _bodies[_j]";
-    emit "            if _b1c is _b2c: continue";
-    (* detect collision the same way as above — reuse overlap check *)
-    emit "            _pair = (id(_b1c), id(_b2c))";
-    emit "            _colliding = _pair in _collided_this_step";
-    emit "            _was = _pair in _active_collisions";
-    emit "            if _colliding: _active_collisions.add(_pair)";
-    emit "            else: _active_collisions.discard(_pair)";
-    emit "            if _colliding and not _was:";
-    (* For each handler, match by identity in both orderings — never rebind
-      the global body variable, just gate on whether this pair matches. *)
-    List.iter
-      (fun (v1, v2, cond_opt, blk) ->
-        (* This is the line that was missing from your actual logic! *)
-        emit
-          (Printf.sprintf
-             "                if (id(_b1c)==id(%s) and id(_b2c)==id(%s)):" v1 v2);
-        emit (Printf.sprintf "                    %s, %s = _b1c, _b2c" v1 v2);
-
-        (match cond_opt with
-        | None -> List.iter (emit_stmt tenv "                    ") blk
-        | Some cond ->
-            emit
-              (Printf.sprintf "                    if %s:" (emit_expr tenv cond));
-            List.iter (emit_stmt tenv "                        ") blk);
-
-        (* And the swap case *)
-        emit
-          (Printf.sprintf
-             "                elif (id(_b1c)==id(%s) and id(_b2c)==id(%s)):" v2
-             v1);
-        emit (Printf.sprintf "                    %s, %s = _b2c, _b1c" v1 v2);
-
-        match cond_opt with
-        | None -> List.iter (emit_stmt tenv "                    ") blk
-        | Some cond ->
-            emit
-              (Printf.sprintf "                    if %s:" (emit_expr tenv cond));
-            List.iter (emit_stmt tenv "                        ") blk)
-      collision_handlers;
-    emit_blank ()
-  end;
-
-  (* run block statements — skip OnCollision, they were handled above *)
-  let rec strip_collisions stmts =
-    List.filter_map (function
-      | OnCollision _ -> None
-      | If (cond, blk, else_opt) ->
-          let blk' = strip_collisions blk in
-          let else_opt' = Option.map strip_collisions else_opt in
-          if blk' = [] && else_opt' = None then None
-          else Some (If (cond, blk', else_opt'))
-      | s -> Some s)
-    stmts
-  in
-  let non_collision_stmts = strip_collisions r.body 
-  in
+  (* run block statements *)
+  let non_collision_stmts = r.body in
   if non_collision_stmts <> [] then begin
     emit "    # run block statements";
     List.iter (emit_stmt tenv "    ") non_collision_stmts;

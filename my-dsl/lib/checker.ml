@@ -303,9 +303,7 @@ let rec stmt_exprs = function
   | ForEach (_, cond_opt, blk) ->
       let cond_exprs = match cond_opt with Some e -> [ e ] | None -> [] in
       cond_exprs @ List.concat_map stmt_exprs blk
-  | OnCollision (_, _, e_opt, blk) -> (
-      let rest = List.concat_map stmt_exprs blk in
-      match e_opt with Some e -> e :: rest | None -> rest)
+  | OnCollision (_, _, blk) -> List.concat_map stmt_exprs blk
   | PropAssign (body_expr, _, rhs) -> [ body_expr; rhs ]
 
 let all_program_exprs prog =
@@ -627,34 +625,25 @@ let check_run_block prog =
         let blk_errs, _ = check_stmts inner_env blk in
         let rest_errs, final_env = check_stmts env rest in
         (cond_errs @ blk_errs @ rest_errs, final_env)
-    | OnCollision (v1, v2, cond_opt, blk) :: rest ->
-        (* v1 and v2 are bound as TBody inside the block *)
-        let inner_env = Hashtbl.copy env in
-        Hashtbl.replace inner_env v1 TBody;
-        Hashtbl.replace inner_env v2 TBody;
-        let cond_errs =
-          match cond_opt with
-          | None -> []
-          | Some cond ->
-              let undef = check_expr inner_env cond in
-              let type_err =
-                if undef = [] then
-                  let t = infer inner_env bodies prog cond in
-                  if t <> TBool && t <> TUndefined then
-                    [
-                      gen_error
-                        (Printf.sprintf
-                           "on_collision: condition must be boolean, got %s"
-                           (string_of_ty t));
-                    ]
-                  else []
-                else []
-              in
-              undef @ type_err
-        in
-        let blk_errs, _ = check_stmts inner_env blk in
-        let rest_errs, final_env = check_stmts env rest in
-        (cond_errs @ blk_errs @ rest_errs, final_env)
+    | OnCollision (v1, v2, blk) :: rest ->
+
+    (* v1, v2 must be of type body (either declared body or variable) *)
+    let check_body_var v =
+      match lookup env bodies v with
+      | TBody -> []
+      | TUndefined ->
+          [ gen_error (Printf.sprintf "on_collision: '%s' is not defined" v) ]
+      | _ ->
+          [ gen_error (Printf.sprintf "on_collision: '%s' is not a body" v) ]
+    in
+
+    let body_errs = check_body_var v1 @ check_body_var v2 in
+
+    (* NO new bindings *)
+    let blk_errs, _ = check_stmts env blk in
+    let rest_errs, final_env = check_stmts env rest in
+
+    (body_errs @ blk_errs @ rest_errs, final_env)
     | PropAssign (body_expr, prop, rhs) :: rest ->
         let body_errs = check_expr env body_expr in
         let rhs_errs  = check_expr env rhs in
@@ -992,7 +981,7 @@ let check_prop_assigns prog =
       | If (_, t, e) ->
           check_block t @ (match e with Some b -> check_block b | None -> [])
       | ForEach (_, _, b) -> check_block b
-      | OnCollision (_, _, _, b) -> check_block b
+      | OnCollision (_, _, b) -> check_block b
       | _ -> []
     ) stmts
   in

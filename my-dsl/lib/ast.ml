@@ -103,7 +103,7 @@ type stmt =
   | Print of expr list
   | ForEach of string * expr option * block
   | Impulse of expr * expr
-  | OnCollision of string * string * expr option * block
+  | OnCollision of string * string * block
 
 and block = stmt list
 
