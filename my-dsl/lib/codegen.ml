@@ -639,11 +639,26 @@ let emit_simulation tenv (r : run) (bodies : body list)
       the global body variable, just gate on whether this pair matches. *)
     List.iter
       (fun (v1, v2, cond_opt, blk) ->
+        (* This is the line that was missing from your actual logic! *)
         emit
           (Printf.sprintf
-             "                if (id(_b1c)==id(%s) and id(_b2c)==id(%s)) or \
-              (id(_b1c)==id(%s) and id(_b2c)==id(%s)):"
-             v1 v2 v2 v1);
+             "                if (id(_b1c)==id(%s) and id(_b2c)==id(%s)):" v1 v2);
+        emit (Printf.sprintf "                    %s, %s = _b1c, _b2c" v1 v2);
+
+        (match cond_opt with
+        | None -> List.iter (emit_stmt tenv "                    ") blk
+        | Some cond ->
+            emit
+              (Printf.sprintf "                    if %s:" (emit_expr tenv cond));
+            List.iter (emit_stmt tenv "                        ") blk);
+
+        (* And the swap case *)
+        emit
+          (Printf.sprintf
+             "                elif (id(_b1c)==id(%s) and id(_b2c)==id(%s)):" v2
+             v1);
+        emit (Printf.sprintf "                    %s, %s = _b2c, _b1c" v1 v2);
+
         match cond_opt with
         | None -> List.iter (emit_stmt tenv "                    ") blk
         | Some cond ->
