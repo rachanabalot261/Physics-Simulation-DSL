@@ -226,11 +226,11 @@ let rec infer env bodies prog expr =
       let t = infer env bodies prog e in
       if t = TBody then TUnknown else TUndefined
   | HasTag (e, tag) ->
-      let t_body = infer env bodies prog e in
-      let t_tag = infer env bodies prog tag in
-      if t_body = TUndefined || t_tag = TUndefined then TUndefined
-      else if t_body = TBody then TBool
-      else TUnknown
+    let t_body = infer env bodies prog e in
+    let t_tag = infer env bodies prog tag in
+    if t_body = TUndefined || t_tag = TUndefined then TUndefined
+    else if t_body = TBody && t_tag <> TUnknown then TBool
+    else TUnknown
   | Lambda _ -> TUnknown
 
 (* 4. Fixed free_idents to be exhaustive *)
@@ -740,7 +740,13 @@ let check_body_scopes prog =
         | Rectangle (w, h) -> check w @ check h
       in
       let rest_err = check b.restitution in
-      mass_err @ pos_err @ vel_err @ shape_err @ rest_err)
+      let tags_err =
+        List.concat_map (fun e -> check e) b.tags
+      in
+      let props_err =
+        List.concat_map (fun ( _, e) -> check e) b.properties
+      in
+      mass_err @ pos_err @ vel_err @ shape_err @ rest_err @ props_err @ tags_err)
     prog.bodies
 
 (* mass checks *)
@@ -820,6 +826,27 @@ let check_body_vectors env bodies prog =
       pos_errs @ vel_errs)
     prog.bodies
 
+let check_body_properties_types env bodies prog =
+  List.concat_map (fun b ->
+    List.filter_map (fun (name, e) ->
+      let t = infer env bodies prog e in
+      if t = TUnknown then
+        Some (gen_error (Printf.sprintf
+          "Body '%s': invalid expression in property '%s'" b.name name))
+      else None
+    ) b.properties
+  ) prog.bodies
+
+let check_body_tags_types env bodies prog =
+  List.concat_map (fun b ->
+    List.filter_map (fun e ->
+      let t = infer env bodies prog e in
+      if t = TUnknown then
+        Some (gen_error (Printf.sprintf
+          "Body '%s': invalid expression in tag" b.name))
+      else None
+    ) b.tags
+  ) prog.bodies
 (* run param checks *)
 let check_run_params prog =
   let steps_err =
@@ -924,6 +951,8 @@ let analyse prog =
       (fun p -> check_body_restitution env bodies_set p);
       (* Changed to bodies_set *)
       (fun p -> check_body_vectors env bodies_set p);
+      (fun p -> check_body_properties_types env bodies_set p);
+      (fun p -> check_body_tags_types env bodies_set p);
       (* Changed to bodies_set *)
       check_run_params;
       check_run_block;
