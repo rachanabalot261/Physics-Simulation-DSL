@@ -221,27 +221,26 @@ let rec infer env bodies prog expr =
             match field with
             | Pos | Vel | Force | Acceleration -> TTuple
             | Mass | Radius | Width | Height -> TNum))
-  | PropAccess (e, prop) ->
-  let t_e = infer env bodies prog e in
+  | PropAccess (e, prop) -> (
+      let t_e = infer env bodies prog e in
 
-  if t_e = TUndefined then TUndefined
-  else if t_e <> TBody then TUnknown
-  else
-    (match e with
-    | Ident name when StringSet.mem name bodies ->
-        (* DIRECT BODY *)
-        (match find_body prog name with
-         | Some b ->
-             (match List.assoc_opt prop b.properties with
-              | Some expr ->
-                  let t = infer env bodies prog expr in
-                  if t = TUndefined then TUndefined else t
-              | None -> TUndefined)
-         | None -> TUnknown)
-
-    | _ ->
-        (* VARIABLE BODY → no existence check *)
-        TUnknown)
+      if t_e = TUndefined then TUndefined
+      else if t_e <> TBody then TUnknown
+      else
+        match e with
+        | Ident name when StringSet.mem name bodies -> (
+            (* DIRECT BODY *)
+            match find_body prog name with
+            | Some b -> (
+                match List.assoc_opt prop b.properties with
+                | Some expr ->
+                    let t = infer env bodies prog expr in
+                    if t = TUndefined then TUndefined else t
+                | None -> TUndefined)
+            | None -> TUnknown)
+        | _ ->
+            (* VARIABLE BODY → no existence check *)
+            TUnknown)
   | HasTag (e, tag) ->
       let t_body = infer env bodies prog e in
       let t_tag = infer env bodies prog tag in
@@ -259,8 +258,7 @@ let rec free_idents bound expr =
       free_idents bound l @ free_idents bound r
   | Not e | Unary (_, e) | BodyField (e, _) | Component (e, _) | Magnitude e ->
       free_idents bound e
-  | PolarToRec e | RecToPolar e ->
-    free_idents bound e
+  | PolarToRec e | RecToPolar e -> free_idents bound e
   | Lambda (p1, p2, body) -> free_idents (p1 :: p2 :: bound) body
   | IfExpr (c, t, e) ->
       free_idents bound c @ free_idents bound t @ free_idents bound e
@@ -271,10 +269,7 @@ let rec sub_exprs expr =
   expr
   ::
   (match expr with
-  | Binary (l, _, r)
-  | Logical (l, _, r)
-  | Tuple (l, r)
-  | HasTag (l, r)->
+  | Binary (l, _, r) | Logical (l, _, r) | Tuple (l, r) | HasTag (l, r) ->
       sub_exprs l @ sub_exprs r
   | Unary (_, e)
   | Not e
@@ -282,8 +277,8 @@ let rec sub_exprs expr =
   | Component (e, _)
   | Magnitude e
   | PropAccess (e, _)
-  | PolarToRec (e)
-  | RecToPolar (e)  ->
+  | PolarToRec e
+  | RecToPolar e ->
       sub_exprs e
   | IfExpr (c, t, e) -> sub_exprs c @ sub_exprs t @ sub_exprs e
   | Lambda (_, _, body) -> sub_exprs body
@@ -626,32 +621,43 @@ let check_run_block prog =
         let rest_errs, final_env = check_stmts env rest in
         (cond_errs @ blk_errs @ rest_errs, final_env)
     | OnCollision (v1, v2, blk) :: rest ->
+        (* v1, v2 must be of type body (either declared body or variable) *)
+        let check_body_var v =
+          match lookup env bodies v with
+          | TBody -> []
+          | TUndefined ->
+              [
+                gen_error (Printf.sprintf "on_collision: '%s' is not defined" v);
+              ]
+          | _ ->
+              [
+                gen_error (Printf.sprintf "on_collision: '%s' is not a body" v);
+              ]
+        in
 
-    (* v1, v2 must be of type body (either declared body or variable) *)
-    let check_body_var v =
-      match lookup env bodies v with
-      | TBody -> []
-      | TUndefined ->
-          [ gen_error (Printf.sprintf "on_collision: '%s' is not defined" v) ]
-      | _ ->
-          [ gen_error (Printf.sprintf "on_collision: '%s' is not a body" v) ]
-    in
+        let body_errs = check_body_var v1 @ check_body_var v2 in
 
-    let body_errs = check_body_var v1 @ check_body_var v2 in
+        (* NO new bindings *)
+        let blk_errs, _ = check_stmts env blk in
+        let rest_errs, final_env = check_stmts env rest in
 
-    (* NO new bindings *)
-    let blk_errs, _ = check_stmts env blk in
-    let rest_errs, final_env = check_stmts env rest in
-
-    (body_errs @ blk_errs @ rest_errs, final_env)
+        (body_errs @ blk_errs @ rest_errs, final_env)
     | PropAssign (body_expr, prop, rhs) :: rest ->
         let body_errs = check_expr env body_expr in
-        let rhs_errs  = check_expr env rhs in
-        let protected = ["pos";"vel";"mass";"radius";"width";"height";"force";"accel"] in
+        let rhs_errs = check_expr env rhs in
+        let protected =
+          [
+            "pos"; "vel"; "mass"; "radius"; "width"; "height"; "force"; "accel";
+          ]
+        in
         let protect_err =
           if List.mem prop protected then
-            [ gen_error (Printf.sprintf
-                "run block: cannot assign to read-only physics field '%s'" prop) ]
+            [
+              gen_error
+                (Printf.sprintf
+                   "run block: cannot assign to read-only physics field '%s'"
+                   prop);
+            ]
           else []
         in
         let rest_errs, final_env = check_stmts env rest in
@@ -858,8 +864,6 @@ let check_body_properties_types env bodies prog =
         b.properties)
     prog.bodies
 
-
-
 let check_body_tags_types env bodies prog =
   List.concat_map
     (fun b ->
@@ -879,27 +883,29 @@ let check_property_access env bodies prog =
   all_program_exprs prog
   |> List.filter_map (fun e ->
       match e with
-      | PropAccess (obj, prop) ->
+      | PropAccess (obj, prop) -> (
           let t_obj = infer env bodies prog obj in
 
           if t_obj = TUndefined then None
           else if t_obj <> TBody then
             Some (gen_error "Property access on non-body expression")
           else
-            (match obj with
-            | Ident name when StringSet.mem name bodies ->
+            match obj with
+            | Ident name when StringSet.mem name bodies -> (
                 (* ONLY check direct body *)
-                (match find_body prog name with
-                 | Some b ->
-                     if List.exists (fun (p, _) -> p = prop) b.properties then None
-                     else
-                       Some (gen_error (Printf.sprintf
-                         "Unknown property '%s' in body '%s'" prop name))
-                 | None -> None)
-
-            | _ ->
-                None)
+                match find_body prog name with
+                | Some b ->
+                    if List.exists (fun (p, _) -> p = prop) b.properties then
+                      None
+                    else
+                      Some
+                        (gen_error
+                           (Printf.sprintf "Unknown property '%s' in body '%s'"
+                              prop name))
+                | None -> None)
+            | _ -> None)
       | _ -> None)
+
 let check_run_params prog =
   let steps_err =
     match prog.run.steps with
@@ -955,35 +961,50 @@ let protected_fields =
 let check_prop_assigns prog =
   let body_set = get_body_set prog in
   let rec check_block stmts =
-    List.concat_map (fun s -> match s with
-      | PropAssign (Ident bname, prop, _) ->
-          if List.mem prop protected_fields then
-            [ gen_error (Printf.sprintf
-                "Cannot assign to '%s.%s': '%s' is a read-only physics field"
-                bname prop prop) ]
-          else if not (StringSet.mem bname body_set) then
-            [ gen_error (Printf.sprintf
-                "PropAssign: '%s' is not a declared body" bname) ]
-          else
-            (* Warn if the property wasn't declared on the body *)
-            let body = List.find_opt (fun b -> b.name = bname) prog.bodies in
-            (match body with
-             | Some b when not (List.mem_assoc prop b.properties) ->
-                 [ gen_warn (Printf.sprintf
-                     "Body '%s': assigning to undeclared property '%s'"
-                     bname prop) ]
-             | _ -> [])
-      | PropAssign (_, prop, _) ->
-          if List.mem prop protected_fields then
-            [ gen_error (Printf.sprintf
-                "Cannot assign to read-only physics field '%s'" prop) ]
-          else []
-      | If (_, t, e) ->
-          check_block t @ (match e with Some b -> check_block b | None -> [])
-      | ForEach (_, _, b) -> check_block b
-      | OnCollision (_, _, b) -> check_block b
-      | _ -> []
-    ) stmts
+    List.concat_map
+      (fun s ->
+        match s with
+        | PropAssign (Ident bname, prop, _) -> (
+            if List.mem prop protected_fields then
+              [
+                gen_error
+                  (Printf.sprintf
+                     "Cannot assign to '%s.%s': '%s' is a read-only physics \
+                      field"
+                     bname prop prop);
+              ]
+            else if not (StringSet.mem bname body_set) then
+              [
+                gen_error
+                  (Printf.sprintf "PropAssign: '%s' is not a declared body"
+                     bname);
+              ]
+            else
+              (* Warn if the property wasn't declared on the body *)
+              let body = List.find_opt (fun b -> b.name = bname) prog.bodies in
+              match body with
+              | Some b when not (List.mem_assoc prop b.properties) ->
+                  [
+                    gen_warn
+                      (Printf.sprintf
+                         "Body '%s': assigning to undeclared property '%s'"
+                         bname prop);
+                  ]
+              | _ -> [])
+        | PropAssign (_, prop, _) ->
+            if List.mem prop protected_fields then
+              [
+                gen_error
+                  (Printf.sprintf
+                     "Cannot assign to read-only physics field '%s'" prop);
+              ]
+            else []
+        | If (_, t, e) -> (
+            check_block t @ match e with Some b -> check_block b | None -> [])
+        | ForEach (_, _, b) -> check_block b
+        | OnCollision (_, _, b) -> check_block b
+        | _ -> [])
+      stmts
   in
   check_block prog.run.body
 

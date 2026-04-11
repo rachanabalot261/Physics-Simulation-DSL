@@ -191,6 +191,9 @@ and parse_primary ps =
   | FLOAT v ->
       ignore (advance ps);
       Float v
+  | BOOL b ->
+      ignore (advance ps);
+      Bool b
   | STRING s ->
       ignore (advance ps);
       Str s
@@ -218,8 +221,7 @@ and parse_primary ps =
           ignore (advance ps);
           let th = parse_expr ps in
           Tuple (r, th))
-        else
-          r
+        else r
       in
       ignore (expect ps RPAREN);
       PolarToRec arg
@@ -232,8 +234,7 @@ and parse_primary ps =
           ignore (advance ps);
           let y = parse_expr ps in
           Tuple (x, y))
-        else
-          x
+        else x
       in
       ignore (expect ps RPAREN);
       RecToPolar arg
@@ -368,7 +369,8 @@ let rec parse_stmt ps =
         let prop = (advance ps).text in
         ignore (expect ps ASSIGN);
         PropAssign (Ident n, prop, parse_expr ps)
-      end else begin
+      end
+      else begin
         ignore (expect ps ASSIGN);
         Assign (n, parse_expr ps)
       end

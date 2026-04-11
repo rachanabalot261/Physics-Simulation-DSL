@@ -50,6 +50,7 @@ type token_kind =
   | IDENT of string
   | FLOAT of float
   | STRING of string
+  | BOOL of bool
   | EOF
 
 type token = { kind : token_kind; text : string; lit_val : string }
@@ -137,42 +138,44 @@ let rec tokenize chars =
 
       let id, rest = read_id [ c ] t in
 
-      let kind =
+      let tok =
         match id with
-        | "and" -> AND
-        | "or" -> OR
-        | "not" -> NOT
-        | "body" -> BODY
-        | "force" -> FORCE
-        | "run" -> RUN
-        | "mass" -> MASS
-        | "pos" -> POS
-        | "vel" -> VEL
-        | "shape" -> SHAPE
-        | "steps" -> STEPS
-        | "dt" -> DT
-        | "circle" -> CIRCLE
-        | "box" -> BOX
-        | "if" -> IF
-        | "then" -> THEN
-        | "else" -> ELSE
-        | "time" -> TIME
-        | "targets" -> TARGETS
-        | "hastag" -> HASTAG
-        | "target_tags" -> TARGET_TAGS
-        | "tags" -> TAGS
-        | "restitution" -> RESTITUTION
-        | "print" -> PRINT
-        | "foreach" -> FOREACH
-        | "oncollision" -> ONCOLLISION
-        | "impulse" -> IMPULSE
-        | "mag" -> MAGNITUDE
-        | "polar_to_rec" -> POLAR_TO_REC
-        | "rec_to_polar" -> REC_TO_POLAR
-        | _ -> IDENT id
+        | "true" -> { kind = BOOL true; text = id; lit_val = "true" }
+        | "false" -> { kind = BOOL false; text = id; lit_val = "false" }
+        | "and" -> { kind = AND; text = id; lit_val = "" }
+        | "or" -> { kind = OR; text = id; lit_val = "" }
+        | "not" -> { kind = NOT; text = id; lit_val = "" }
+        | "body" -> { kind = BODY; text = id; lit_val = "" }
+        | "force" -> { kind = FORCE; text = id; lit_val = "" }
+        | "run" -> { kind = RUN; text = id; lit_val = "" }
+        | "mass" -> { kind = MASS; text = id; lit_val = "" }
+        | "pos" -> { kind = POS; text = id; lit_val = "" }
+        | "vel" -> { kind = VEL; text = id; lit_val = "" }
+        | "shape" -> { kind = SHAPE; text = id; lit_val = "" }
+        | "steps" -> { kind = STEPS; text = id; lit_val = "" }
+        | "dt" -> { kind = DT; text = id; lit_val = "" }
+        | "circle" -> { kind = CIRCLE; text = id; lit_val = "" }
+        | "box" -> { kind = BOX; text = id; lit_val = "" }
+        | "if" -> { kind = IF; text = id; lit_val = "" }
+        | "then" -> { kind = THEN; text = id; lit_val = "" }
+        | "else" -> { kind = ELSE; text = id; lit_val = "" }
+        | "time" -> { kind = TIME; text = id; lit_val = "" }
+        | "targets" -> { kind = TARGETS; text = id; lit_val = "" }
+        | "hastag" -> { kind = HASTAG; text = id; lit_val = "" }
+        | "target_tags" -> { kind = TARGET_TAGS; text = id; lit_val = "" }
+        | "tags" -> { kind = TAGS; text = id; lit_val = "" }
+        | "restitution" -> { kind = RESTITUTION; text = id; lit_val = "" }
+        | "print" -> { kind = PRINT; text = id; lit_val = "" }
+        | "foreach" -> { kind = FOREACH; text = id; lit_val = "" }
+        | "oncollision" -> { kind = ONCOLLISION; text = id; lit_val = "" }
+        | "impulse" -> { kind = IMPULSE; text = id; lit_val = "" }
+        | "mag" -> { kind = MAGNITUDE; text = id; lit_val = "" }
+        | "polar_to_rec" -> { kind = POLAR_TO_REC; text = id; lit_val = "" }
+        | "rec_to_polar" -> { kind = REC_TO_POLAR; text = id; lit_val = "" }
+        | _ -> { kind = IDENT id; text = id; lit_val = "" }
       in
 
-      { kind; text = id; lit_val = "" } :: tokenize rest
+      tok :: tokenize rest
   (* error *)
   | _ -> failwith "Error"
 
@@ -229,6 +232,7 @@ let kind_to_string = function
   | IDENT _ -> "IDENT"
   | FLOAT _ -> "FLOAT"
   | STRING _ -> "STRING"
+  | BOOL _ -> "BOOL"
   | EOF -> "EOF"
 
 let rec print_tokens tok_list =

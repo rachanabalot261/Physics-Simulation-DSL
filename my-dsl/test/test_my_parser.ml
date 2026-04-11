@@ -349,7 +349,7 @@ let test_expr_magnitude _ =
 
 let test_expr_polar_to_rec _ =
   assert_equal
-    (PolarToRec (Tuple(Float 100.0, Float 0.0)))
+    (PolarToRec (Tuple (Float 100.0, Float 0.0)))
     (parse_expr_test "polar_to_rec((100.0, 0.0))")
 
 let test_stmt_impulse _ =
