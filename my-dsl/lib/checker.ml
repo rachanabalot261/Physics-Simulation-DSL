@@ -466,6 +466,7 @@ let check_force_lambdas env bodies prog =
           let local_env = Hashtbl.copy env in
           Hashtbl.replace local_env p1 TBody;
           Hashtbl.replace local_env "time" TNum;
+          Hashtbl.replace local_env "dt" TNum;
 
           let type_errs =
             let t_body = infer local_env bodies prog body_expr in
@@ -658,6 +659,7 @@ let check_run_block prog =
   (* Initialize with globals and built-ins *)
   let env = Hashtbl.create 32 in
   Hashtbl.replace env "time" TNum;
+  Hashtbl.replace env "dt" TNum;
   List.iter
     (function
       | Assign (n, e) -> Hashtbl.replace env n (infer env bodies prog e)

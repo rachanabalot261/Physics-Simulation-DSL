@@ -1,29 +1,62 @@
 800.0 600.0
-p=1
-body ping_pong {
-    mass = 5.0
+
+# Globals
+G = 15000.0
+
+# Bodies
+body star {
+    mass = 100.0
     pos = (400.0, 300.0)
-    vel = (-200.0, 150.0)-(0,50)
-    shape = circle(20.0)
-    restitution = 1.0
+    vel = (0.0, 0.0)
+    shape = circle(25.0)
+    restitution = 0.8
 }
 
-body wall_left   { pos = (10.0, 300.0)  shape = box(20.0, 600.0) tags=(1)  restitution = 1.0 }
-body wall_right  { pos = (790.0, 300.0) shape = box(20.0, 600.0)  restitution = 1.0 }
-body wall_top    { pos = (400.0, 590.0) shape = box(800.0, 20.0)  restitution = 1.0 }
-body wall_bottom { pos = (400.0, 10.0)  shape = box(800.0, 20.0)  restitution = 1.0 }
+body planet {
+    mass = 2.0
+    pos = (200.0, 300.0)
+    vel = (0.0, 75.0)
+    shape = circle(10.0)
+    restitution = 0.8
+}
 
-force{(b){(0,1)} targets=(wall_left)}
+body moon {
+    mass = 0.2
+    pos = (180.0, 300.0)
+    vel = (0.0, 110.0)
+    shape = circle(4.0)
+    restitution = 0.8
+}
 
+# Simulation Configuration
+# Note: The parser explicitly reads the run configuration inside the braces, 
+# and then parses the simulation logic directly after the closing brace.
 run {
-    steps = 3000.0
+    steps = 10000.0
     dt = 0.016
 }
-if(time==3){print(3)}
-else{print(4)}
-a=p
-oncollision(ping_pong, wall_left) {
-    print("Hit left wall! Adding velocity.",ping_pong.vel,rec_to_polar(20,20))
-    impulse(ping_pong, (50.0, 0.0))
-}
 
+# N-Body Gravity Loop
+foreach (b1) {
+    foreach (b2) {
+        
+        # Get the directional vector and the distance between the two bodies
+        r_vec = b2.pos - b1.pos
+        dist = mag(r_vec)
+
+        # Distance check avoids self-gravity (dist == 0) and softens collision singularities
+        if dist > 2.0 {
+            
+            # F_scalar = (G * m1 * m2) / dist^2
+            # We divide by dist^3 because we are multiplying by the unnormalized r_vec
+            f_mag = (G * b1.mass * b2.mass) / (dist ^ 3.0)
+            
+            # F_vector = r_vec * F_scalar
+            f_vec = r_vec * f_mag
+            
+            # Apply force as an impulse. 
+            # The code generator automatically checks for "dynamic" types and divides by mass.
+            impulse(b1, f_vec * dt)
+        }
+    }
+}

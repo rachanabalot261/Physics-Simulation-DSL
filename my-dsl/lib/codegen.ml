@@ -26,8 +26,11 @@ let write_output code =
 
 let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   let rec is_tuple_expr = function
-    | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force))| PolarToRec _ | RecToPolar _ -> true 
-    | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
+    | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
+    | Ident n ->
+      (match Hashtbl.find_opt tenv n with
+        | Some Checker.TTuple -> true
+        | _ -> false)
     | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
     | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
     | Binary (a, Div, _) -> is_tuple_expr a
@@ -40,6 +43,7 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   | Bool true -> "True"
   | Bool false -> "False"
   | Ident "time" -> "time"
+  | Ident "dt"   -> "dt"
   | Ident name -> name
   (* ---------- UNARY ---------- *)
   | Unary (Neg, e) ->
@@ -184,7 +188,20 @@ let emit_header tenv (w : window) =
 let rec emit_stmt tenv (indent : string) (s : stmt) =
   match s with
   | Assign (name, e) ->
-      emit (Printf.sprintf "%s%s = %s" indent name (emit_expr tenv e))
+    let rec is_tuple_expr = function
+      | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
+      | Ident n ->
+        (match Hashtbl.find_opt tenv n with
+          | Some Checker.TTuple -> true
+          | _ -> false)
+      | Binary (a, (Add | Sub), b) -> is_tuple_expr a && is_tuple_expr b
+      | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
+      | Binary (a, Div, _) -> is_tuple_expr a
+      | Unary (_, a) -> is_tuple_expr a
+      | _ -> false
+    in
+    if is_tuple_expr e then Hashtbl.replace tenv name Checker.TTuple;
+    emit (Printf.sprintf "%s%s = %s" indent name (emit_expr tenv e))
   | If (cond, blk, else_blk) -> (
       emit (Printf.sprintf "%sif %s:" indent (emit_expr tenv cond));
       if blk = [] then emit (Printf.sprintf "%s    pass" indent)
@@ -326,6 +343,7 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit (Printf.sprintf "dt    = %s" (emit_expr tenv r.dt));
   emit (Printf.sprintf "steps = int(%s)" (emit_expr tenv r.steps));
   emit "step  = 0";
+  emit "time  = 0.0";
   emit "_active_collisions = set()";
   emit_blank ();
   emit "running = True";
