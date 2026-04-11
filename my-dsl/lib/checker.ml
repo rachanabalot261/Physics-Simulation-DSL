@@ -118,11 +118,10 @@ let rec infer env bodies prog expr =
       if t = TUndefined then TUndefined
       else if t = TTuple then TNum
       else TUnknown
-  | PolarToRec (e1, e2) | RecToPolar (e1, e2) ->
-      let t1 = infer env bodies prog e1 in
-      let t2 = infer env bodies prog e2 in
-      if t1 = TUndefined || t2 = TUndefined then TUndefined
-      else if t1 = TNum && t2 = TNum then TTuple
+  | PolarToRec e | RecToPolar e ->
+      let t = infer env bodies prog e in
+      if t = TUndefined then TUndefined
+      else if t = TTuple then TTuple
       else TUnknown
   | Tuple (e1, e2) ->
       let t1 = infer env bodies prog e1 in
@@ -260,8 +259,8 @@ let rec free_idents bound expr =
       free_idents bound l @ free_idents bound r
   | Not e | Unary (_, e) | BodyField (e, _) | Component (e, _) | Magnitude e ->
       free_idents bound e
-  | PolarToRec (e1, e2) | RecToPolar (e1, e2) ->
-      free_idents bound e1 @ free_idents bound e2
+  | PolarToRec e | RecToPolar e ->
+    free_idents bound e
   | Lambda (p1, p2, body) -> free_idents (p1 :: p2 :: bound) body
   | IfExpr (c, t, e) ->
       free_idents bound c @ free_idents bound t @ free_idents bound e
@@ -275,16 +274,16 @@ let rec sub_exprs expr =
   | Binary (l, _, r)
   | Logical (l, _, r)
   | Tuple (l, r)
-  | HasTag (l, r)
-  | PolarToRec (l, r)
-  | RecToPolar (l, r) ->
+  | HasTag (l, r)->
       sub_exprs l @ sub_exprs r
   | Unary (_, e)
   | Not e
   | BodyField (e, _)
   | Component (e, _)
   | Magnitude e
-  | PropAccess (e, _) ->
+  | PropAccess (e, _)
+  | PolarToRec (e)
+  | RecToPolar (e)  ->
       sub_exprs e
   | IfExpr (c, t, e) -> sub_exprs c @ sub_exprs t @ sub_exprs e
   | Lambda (_, _, body) -> sub_exprs body

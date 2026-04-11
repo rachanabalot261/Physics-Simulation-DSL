@@ -49,10 +49,10 @@ let rec string_of_expr = function
       ^ string_of_expr e ^ ")"
   | Lambda (p, _, b) -> "(" ^ p ^ ") { " ^ string_of_expr b ^ " }"
   | Magnitude e -> "mag(" ^ string_of_expr e ^ ")"
-  | PolarToRec (r, th) ->
-      "polar_to_rec(" ^ string_of_expr r ^ ", " ^ string_of_expr th ^ ")"
-  | RecToPolar (x, y) ->
-      "rec_to_polar(" ^ string_of_expr x ^ ", " ^ string_of_expr y ^ ")"
+  | PolarToRec (r) ->
+      "polar_to_rec(" ^ string_of_expr r ^ ", " ^ ")"
+  | RecToPolar (x) ->
+      "rec_to_polar(" ^ string_of_expr x ^ ", " ^ ")"
   | HasTag (e, tag) -> string_of_expr e ^ ".has_tag(" ^ string_of_expr tag ^ ")"
   | PropAccess (e, prop) -> string_of_expr e ^ "." ^ prop
 

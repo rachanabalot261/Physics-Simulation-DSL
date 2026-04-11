@@ -26,7 +26,7 @@ let write_output code =
 
 let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   let rec is_tuple_expr = function
-    | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
+    | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force))| PolarToRec _ | RecToPolar _ -> true 
     | Ident n -> Hashtbl.find_opt tenv n = Some Checker.TTuple
     | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
     | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
@@ -54,14 +54,17 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
   | Not e -> Printf.sprintf "(not (%s))" (emit_expr tenv e)
   (* ---------- FUNCTIONS ---------- *)
   | Magnitude e -> Printf.sprintf "(length(%s))" (emit_expr tenv e)
-  | PolarToRec (r, th) ->
-      Printf.sprintf "[(%s) * math.cos((%s)), (%s) * math.sin((%s))]"
-        (emit_expr tenv r) (emit_expr tenv th) (emit_expr tenv r)
-        (emit_expr tenv th)
-  | RecToPolar (x, y) ->
-      Printf.sprintf "[(length([(%s), (%s)])), math.atan2((%s), (%s))]"
-        (emit_expr tenv x) (emit_expr tenv y) (emit_expr tenv y)
-        (emit_expr tenv x)
+  | PolarToRec e ->
+    let v = emit_expr tenv e in
+    Printf.sprintf
+      "[(%s)[0] * math.cos((%s)[1]), (%s)[0] * math.sin((%s)[1])]"
+      v v v v
+
+  | RecToPolar e ->
+      let v = emit_expr tenv e in
+      Printf.sprintf
+        "[length(%s), math.atan2((%s)[1], (%s)[0])]"
+        v v v
   (* ---------- TUPLE DETECTION ---------- *)
   | Binary (l, Mul, r) ->
       if is_tuple_expr r then

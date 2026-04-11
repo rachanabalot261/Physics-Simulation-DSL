@@ -50,8 +50,8 @@ type expr =
   | Component of expr * component
   | IfExpr of expr * expr * expr
   | Lambda of string * string * expr
-  | PolarToRec of expr * expr
-  | RecToPolar of expr * expr
+  | PolarToRec of expr 
+  | RecToPolar of expr 
   | Magnitude of expr
 
 (* -------------------------------------------------- *)

@@ -212,19 +212,15 @@ and parse_primary ps =
   | POLAR_TO_REC ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
-      let r = parse_expr ps in
-      ignore (expect ps COMMA);
-      let th = parse_expr ps in
+      let x = parse_expr ps in
       ignore (expect ps RPAREN);
-      PolarToRec (r, th)
+      PolarToRec (x)
   | REC_TO_POLAR ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
       let x = parse_expr ps in
-      ignore (expect ps COMMA);
-      let y = parse_expr ps in
       ignore (expect ps RPAREN);
-      RecToPolar (x, y)
+      RecToPolar(x)
   | IDENT n ->
       ignore (advance ps);
       Ident n

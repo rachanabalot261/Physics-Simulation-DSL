@@ -349,8 +349,8 @@ let test_expr_magnitude _ =
 
 let test_expr_polar_to_rec _ =
   assert_equal
-    (PolarToRec (Float 100.0, Float 0.0))
-    (parse_expr_test "polar_to_rec(100.0, 0.0)")
+    (PolarToRec (Tuple(Float 100.0, Float 0.0)))
+    (parse_expr_test "polar_to_rec((100.0, 0.0))")
 
 let test_stmt_impulse _ =
   let prog = parse_ok "run { steps=1.0 dt=0.1 } impulse(ball1, (0.0, 10.0))" in
