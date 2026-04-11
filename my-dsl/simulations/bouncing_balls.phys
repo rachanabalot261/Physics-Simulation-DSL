@@ -1,64 +1,28 @@
-1024.0 768.0
-
-drag = 0.5
-player_score = 0.0
-
-# Static boundaries
-body wall_left {
-    pos = (10.0, 384.0)
-    shape = box(20.0, 768.0)
-    restitution = 0.9
+800.0 600.0
+p=1
+body ping_pong {
+    mass = 5.0
+    pos = (400.0, 300.0)
+    vel = (-200.0, 150.0)-(0,50)
+    shape = circle(20.0)
+    restitution = 1.0
 }
 
-body wall_right {
-    pos = (1014.0, 384.0)
-    shape = box(20.0, 768.0)
-    restitution = 0.9
-}
+body wall_left   { pos = (10.0, 300.0)  shape = box(20.0, 600.0) tags=(1,(2,3))  restitution = 1.0 ab=(1,p+1) }
+body wall_right  { pos = (790.0, 300.0) shape = box(20.0, 600.0)  restitution = 1.0 }
+body wall_top    { pos = (400.0, 590.0) shape = box(800.0, 20.0)  restitution = 1.0 }
+body wall_bottom { pos = (400.0, 10.0)  shape = box(800.0, 20.0)  restitution = 1.0 }
 
-# Dynamic projectile
-body cue {
-    mass = 1.0
-    pos = (200.0, 384.0)
-    vel = (0.0, 0.0)
-    shape = circle(15.0)
-    restitution = 0.9
-    tags = ("player")
-}
-
-# Dynamic target
-body target_ball {
-    mass = 1.0
-    pos = (700.0, 384.0)
-    vel = (0.0, 0.0)
-    shape = circle(15.0)
-    restitution = 0.9
-    tags = ("target")
-}
-
-# Apply global friction/drag to all dynamic bodies
-force {
-    (b) {
-        b.vel * -drag
-    }
-}
+force{(b){(0,1)} targets=(wall_left)}
 
 run {
-    steps = 2000.0
+    steps = 3000.0
     dt = 0.016
 }
+a=rec_to_polar(wall_left.ab)
 
-# Strike the cue ball at the start of the simulation
-if time < 0.02 {
-    impulse(cue, polar_to_rec(800.0, 0.0))
-}
-
-# Detect specific interactions
-oncollision(cue, target_ball) {
-    print("Direct hit at time:", time)
-    player_score = player_score + 10.0
-}
-
-oncollision(target_ball, wall_right) {
-    print("Target hit the right wall! Cue score:", player_score)
-}
+if(2>1){
+oncollision(ping_pong, wall_left) {
+    print("Hit left wall! Adding velocity.",ping_pong.vel,a)
+    impulse(ping_pong, (50.0, 0.0))
+}}

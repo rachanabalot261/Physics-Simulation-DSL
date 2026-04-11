@@ -638,14 +638,20 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit_blank ();
 
   (* ---- on_collision handlers ---- *)
-  (* Collect all OnCollision stmts from the run block *)
-  let collision_handlers =
-    List.filter_map
-      (function
-        | OnCollision (v1, v2, cond_opt, blk) -> Some (v1, v2, cond_opt, blk)
-        | _ -> None)
-      r.body
+  (* Recursively collect OnCollision handlers, carrying any wrapping If condition *)
+  let rec collect_collision_handlers outer_cond stmts =
+    List.concat_map (function
+      | OnCollision (v1, v2, _inner_cond, blk) ->
+          [(v1, v2, outer_cond, blk)]
+      | If (cond, blk, None) ->
+          collect_collision_handlers (Some cond) blk
+      | If (cond, blk, Some eblk) ->
+          collect_collision_handlers (Some cond) blk @
+          collect_collision_handlers (Some (Not cond)) eblk
+      | _ -> [])
+    stmts
   in
+  let collision_handlers = collect_collision_handlers None r.body in
 
   (* We need to map Python dict references back to source names.
      Emit a reverse-lookup dict: _body_names[id(dict)] = "name" *)
@@ -704,8 +710,18 @@ let emit_simulation tenv (r : run) (bodies : body list)
   end;
 
   (* run block statements — skip OnCollision, they were handled above *)
-  let non_collision_stmts =
-    List.filter (function OnCollision _ -> false | _ -> true) r.body
+  let rec strip_collisions stmts =
+    List.filter_map (function
+      | OnCollision _ -> None
+      | If (cond, blk, else_opt) ->
+          let blk' = strip_collisions blk in
+          let else_opt' = Option.map strip_collisions else_opt in
+          if blk' = [] && else_opt' = None then None
+          else Some (If (cond, blk', else_opt'))
+      | s -> Some s)
+    stmts
+  in
+  let non_collision_stmts = strip_collisions r.body 
   in
   if non_collision_stmts <> [] then begin
     emit "    # run block statements";

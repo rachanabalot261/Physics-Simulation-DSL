@@ -213,18 +213,30 @@ and parse_primary ps =
       ignore (advance ps);
       ignore (expect ps LPAREN);
       let r = parse_expr ps in
-      ignore (expect ps COMMA);
-      let th = parse_expr ps in
+      let arg =
+        if check ps COMMA then (
+          ignore (advance ps);
+          let th = parse_expr ps in
+          Tuple (r, th))
+        else
+          r
+      in
       ignore (expect ps RPAREN);
-      PolarToRec (Tuple (r, th))
+      PolarToRec arg
   | REC_TO_POLAR ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
       let x = parse_expr ps in
-      ignore (expect ps COMMA);
-      let y = parse_expr ps in
+      let arg =
+        if check ps COMMA then (
+          ignore (advance ps);
+          let y = parse_expr ps in
+          Tuple (x, y))
+        else
+          x
+      in
       ignore (expect ps RPAREN);
-      RecToPolar (Tuple (x, y))
+      RecToPolar arg
   | IDENT n ->
       ignore (advance ps);
       Ident n
