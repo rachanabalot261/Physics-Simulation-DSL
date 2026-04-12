@@ -229,7 +229,7 @@ let rec infer env bodies prog expr =
       else
         match e with
         | Ident name when StringSet.mem name bodies -> (
-            (* DIRECT BODY *)
+            (* DIRECT BODY — look up declared property type *)
             match find_body prog name with
             | Some b -> (
                 match List.assoc_opt prop b.properties with
@@ -238,9 +238,25 @@ let rec infer env bodies prog expr =
                     if t = TUndefined then TUndefined else t
                 | None -> TUndefined)
             | None -> TUnknown)
+        | Ident name when Hashtbl.mem env name -> (
+            (* LAMBDA / VARIABLE BODY — scan all declared bodies for this property
+              and return its type if consistent, otherwise TNum as default *)
+            let prop_types =
+              List.filter_map
+                (fun b ->
+                  match List.assoc_opt prop b.properties with
+                  | Some expr -> Some (infer env bodies prog expr)
+                  | None -> None)
+                prog.bodies
+            in
+            match prop_types with
+            | [] ->
+                TNum (* unknown custom prop on variable body: assume numeric *)
+            | t :: rest ->
+                if List.for_all (fun x -> x = t) rest then t else TNum)
         | _ ->
-            (* VARIABLE BODY → no existence check *)
-            TUnknown)
+            (* expression-valued body *)
+            TNum)
   | HasTag (e, tag) ->
       let t_body = infer env bodies prog e in
       let t_tag = infer env bodies prog tag in

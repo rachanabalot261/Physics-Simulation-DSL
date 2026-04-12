@@ -35,6 +35,8 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
     | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
     | Binary (a, Div, _) -> is_tuple_expr a
     | Unary (_, a) -> is_tuple_expr a
+    | IfExpr (_, t, e) -> is_tuple_expr t || is_tuple_expr e
+    | PolarToRec _ | RecToPolar _ -> true
     | _ -> false
   in
   match e with
