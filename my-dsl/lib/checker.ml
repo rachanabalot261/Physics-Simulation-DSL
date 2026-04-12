@@ -255,8 +255,8 @@ let rec infer env bodies prog expr =
             | t :: rest ->
                 if List.for_all (fun x -> x = t) rest then t else TNum)
         | _ ->
-            (* expression-valued body *)
-            TNum)
+            (* VARIABLE BODY → no existence check *)
+            TUndefined)
   | HasTag (e, tag) ->
       let t_body = infer env bodies prog e in
       let t_tag = infer env bodies prog tag in
@@ -967,13 +967,13 @@ let check_empty_program prog =
   else []
 
 (* no forces *)
-let check_no_forces prog =
+(* let check_no_forces prog =
   if prog.forces = [] then
     [
       gen_warn
         "Program declares no forces — bodies will move with constant velocity";
     ]
-  else []
+  else [] *)
 
 let check_global_reserved prog =
   List.filter_map
@@ -1083,7 +1083,6 @@ let analyse prog =
     [
       check_window;
       check_empty_program;
-      check_no_forces;
       (fun _ -> global_type_errors);
       check_body_scopes;
       (fun p -> check_force_lambdas env bodies_set p);

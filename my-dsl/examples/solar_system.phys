@@ -1,0 +1,111 @@
+1500.0 1000.0
+
+# Globals
+G = 200.0
+
+# The Sun
+# Declared with mass so we can use it in gravity math, but because it 
+# is NEVER targeted by a force block, it remains perfectly static.
+body sun {
+    mass = 10000.0
+    pos = (600.0, 400.0)
+    vel = (0.0, 0.0)
+    shape = circle(35.0)
+    restitution = 0.0
+}
+
+# Mercury (~5.5% of Earth's Mass)
+body mercury {
+    mass = 5.0
+    pos = (680.0, 400.0)
+    vel = (0.0, 158.11)
+    shape = circle(3.0)
+}
+
+# Venus (~81.5% of Earth's Mass)
+body venus {
+    mass = 80.0
+    pos = (750.0, 400.0)
+    vel = (0.0, 115.47)
+    shape = circle(6.0)
+}
+
+# Earth (Base Mass = 100.0)
+body earth {
+    mass = 100.0
+    pos = (850.0, 400.0)
+    vel = (0.0, 89.44)
+    shape = circle(7.0)
+}
+
+# The Moon (~1.2% of Earth's Mass - maintaining the 81:1 ratio)
+body moon {
+    mass = 1.2
+    pos = (865.0, 400.0)
+    vel = (0.0, 125.95) # Earth's velocity + Moon's relative orbital velocity
+    shape = circle(2.0)
+}
+
+# Mars (~10.7% of Earth's Mass)
+body mars {
+    mass = 10.0
+    pos = (950.0, 400.0)
+    vel = (0.0, 75.59)
+    shape = circle(4.5)
+}
+
+# Jupiter (~318x Earth's Mass)
+body jupiter {
+    mass = 318.0
+    pos = (1150.0, 400.0)
+    vel = (0.0, 60.30)
+    shape = circle(16.0)
+}
+
+# Saturn (~95x Earth's Mass)
+body saturn {
+    mass = 95.0
+    pos = (1350.0, 400.0)
+    vel = (0.0, 51.64)
+    shape = circle(13.0)
+}
+
+
+# ---------------------------------------------------------
+# N-Gravitational Interactions (Declarative)
+# ---------------------------------------------------------
+
+# 1. Solar Gravity: The Sun pulls all planets and the moon
+force {
+    (p) {
+        (sun.pos - p.pos) * ((G * sun.mass * p.mass) / (mag(sun.pos - p.pos) ^ 3.0))
+    }
+    targets = (mercury, venus, earth, moon, mars, jupiter, saturn)
+}
+
+# 2. Earth Gravity: Earth pulls the Moon (Keeps it tethered!)
+force {
+    (p) {
+        (earth.pos - p.pos) * ((G * earth.mass * p.mass) / (mag(earth.pos - p.pos) ^ 3.0))
+    }
+    targets = (moon)
+}
+
+# 3. Moon Gravity: The Moon pulls Earth
+# (This causes Earth to realistically wobble around their shared barycenter)
+force {
+    (p) {
+        (moon.pos - p.pos) * ((G * moon.mass * p.mass) / (mag(moon.pos - p.pos) ^ 3.0))
+    }
+    targets = (earth)
+}
+
+# Simulation Configuration
+run {
+    steps = 200000.0
+    dt = 0.016
+    for(b){
+        print(b.anchor+(1,2))
+    }
+}
+

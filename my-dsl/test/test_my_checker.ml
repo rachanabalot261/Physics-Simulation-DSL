@@ -137,14 +137,9 @@ let test_no_bodies_warns _ =
   let prog = minimal_prog [] [] [] [] in
   assert (has_warn "no bodies" prog)
 
-let test_no_forces_warns _ =
-  let prog = minimal_prog [ floor_body ] [] [] [] in
-  assert (has_warn "no forces" prog)
-
 let test_with_bodies_and_forces_no_warn _ =
   let prog = minimal_prog [ ball_body ] [ gravity_force ] [] [] in
-  assert (not (has_warn "no bodies" prog));
-  assert (not (has_warn "no forces" prog))
+  assert (not (has_warn "no bodies" prog))
 
 (* clean: valid program with body and force passes entirely *)
 let test_valid_program_passes _ =
@@ -786,9 +781,8 @@ let tests =
          "window_zero_width" >:: test_window_zero_width;
          "window_negative_height" >:: test_window_negative_height;
          "window_positive_passes" >:: test_window_positive_passes;
-         (* empty / no forces *)
+         (* empty *)
          "no_bodies_warns" >:: test_no_bodies_warns;
-         "no_forces_warns" >:: test_no_forces_warns;
          "bodies_and_forces_ok" >:: test_with_bodies_and_forces_no_warn;
          "valid_program_passes" >:: test_valid_program_passes;
          (* duplicate bodies *)
