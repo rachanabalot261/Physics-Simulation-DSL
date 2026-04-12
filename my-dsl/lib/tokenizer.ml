@@ -123,7 +123,7 @@ let rec tokenize chars =
       { kind = FLOAT value; text = n_str; lit_val = n_str } :: tokenize rest
   (* strings *)
   | '"' :: t ->
-      (let rec read_str acc = function
+      let rec read_str acc = function
         | '"' :: rest -> (string_of_chars (List.rev acc), rest)
         | [] ->
             let partial = string_of_chars (List.rev acc) in
@@ -139,7 +139,7 @@ let rec tokenize chars =
         | c :: rest -> read_str (c :: acc) rest
       in
       let s, rest = read_str [] t in
-      { kind = STRING s; text = s; lit_val = s } :: tokenize rest)
+      { kind = STRING s; text = s; lit_val = s } :: tokenize rest
   (* identifiers / keywords *)
   | c :: t when is_alpha c || c = '_' ->
       let rec read_id acc = function

@@ -340,7 +340,13 @@ let emit_force tenv (i : int) (f : force) =
   let p1, _p2, body_expr =
     match f.lambda with
     | Lambda (a, b, e) -> (a, b, e)
-    | _ -> failwith (Printf.sprintf "Logic Error in Force #%d: The force definition is missing its parameters or body expression. Ensure it follows the '{(b){...}}' syntax." (i + 1))  
+    | _ ->
+        failwith
+          (Printf.sprintf
+             "Logic Error in Force #%d: The force definition is missing its \
+              parameters or body expression. Ensure it follows the \
+              '{(b){...}}' syntax."
+             (i + 1))
   in
   emit (Printf.sprintf "# force function %d" i);
   emit (Printf.sprintf "def %s(%s, time):" fname p1);
