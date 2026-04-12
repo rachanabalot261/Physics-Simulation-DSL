@@ -233,7 +233,8 @@ let rec emit_stmt tenv (indent : string) (s : stmt) =
         | _ -> false
       in
       ignore is_tuple_expr;
-      emit (Printf.sprintf "%s%s[\"%s\"] = %s" indent b prop v)
+      emit
+        (Printf.sprintf "%s(%s)[\"properties\"][\"%s\"] = %s" indent b prop v)
   | If (cond, blk, else_blk) -> (
       emit (Printf.sprintf "%sif %s:" indent (emit_expr tenv cond));
       if blk = [] then emit (Printf.sprintf "%s    pass" indent)
