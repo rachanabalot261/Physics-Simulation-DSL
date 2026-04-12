@@ -1,0 +1,94 @@
+1000.0 600.0
+
+# Test: Three-Mass Spring Chain (Normal Case)
+# Three masses connected by springs: wall -> A -> B -> C
+# Mass A is anchored to a fixed wall on the left.
+# Each mass is connected to its neighbor by a Hooke's Law spring.
+# Starting with B displaced, the whole chain should oscillate.
+# Tests: multiple inter-body forces, iteraction between neighbors.
+
+k = 5.0
+damping = 0.03
+rest_len_ab = 150.0
+rest_len_bc = 150.0
+seen=false
+
+body mass_a {
+    mass = 2.0
+    pos = (450.0, 300.0)
+    vel = (0.0, 0.0)
+    shape = circle(15.0)
+    restitution = 0.6
+    # Anchored to the left wall
+    anchor = (300.0, 300.0)
+}
+
+body mass_b {
+    mass = 2.0
+    # Displaced upward from equilibrium
+    pos = (600.0, 180.0)
+    vel = (0.0, 0.0)
+    shape = circle(15.0)
+    restitution = 0.6
+}
+
+body mass_c {
+    mass = 2.0
+    pos = (750.0, 300.0)
+    vel = (0.0, 0.0)
+    shape = circle(15.0)
+    restitution = 0.6
+}
+
+# Spring: wall anchors mass_a
+force {
+    (p) {
+        ((-k) * (p.pos - p.anchor)) + ((-damping) * p.vel)
+    }
+    targets = (mass_a)
+}
+
+# Spring: mass_a <-> mass_b  (acts on mass_b)
+force {
+    (p) {
+        (mass_a.pos - p.pos) * (k * (mag(mass_a.pos - p.pos) - rest_len_ab) / mag(mass_a.pos - p.pos))
+        + ((-damping) * p.vel)
+    }
+    targets = (mass_b)
+}
+
+# Spring: mass_a <-> mass_b  (reaction on mass_a)
+force {
+    (p) {
+        (mass_b.pos - p.pos) * (k * (mag(mass_b.pos - p.pos) - rest_len_ab) / mag(mass_b.pos - p.pos))
+    }
+    targets = (mass_a)
+}
+
+# Spring: mass_b <-> mass_c  (acts on mass_c)
+force {
+    (p) {
+        (mass_b.pos - p.pos) * (k * (mag(mass_b.pos - p.pos) - rest_len_bc) / mag(mass_b.pos - p.pos))
+        + ((-damping) * p.vel)
+    }
+    targets = (mass_c)
+}
+
+# Spring: mass_b <-> mass_c  (reaction on mass_b)
+force {
+    (p) {
+        (mass_c.pos - p.pos) * (k * (mag(mass_c.pos - p.pos) - rest_len_bc) / mag(mass_c.pos - p.pos))
+    }
+    targets = (mass_b)
+}
+
+run {
+    steps = 10000.0
+    dt = 0.016
+}
+
+if(time>2 and not seen){
+seen=true
+foreach(b) {
+    print(b.pos)
+}}

@@ -156,6 +156,8 @@ let emit_header tenv (w : window) =
   emit "import pygame";
   emit "import math";
   emit "import sys";
+  emit "import random";
+  emit "import colorsys";
   emit_blank ();
   emit "pygame.init()";
   emit "font = pygame.font.SysFont(None, 24)";
@@ -169,6 +171,13 @@ let emit_header tenv (w : window) =
   emit "BG_COLOUR      = (40,  40,  45)";
   emit "DYNAMIC_COLOUR = (100, 180, 255)";
   emit "STATIC_COLOUR  = (200, 200, 200)";
+  emit_blank ();
+  emit "def _rand_col():";
+  emit "    h = random.random()";
+  emit "    s = random.uniform(0.6, 0.9)";
+  emit "    v = random.uniform(0.8, 1.0)";
+  emit "    r, g, b = [int(x*255) for x in colorsys.hsv_to_rgb(h, s, v)]";
+  emit "    return (r, g, b)";
   emit_blank ();
   emit "# ---- collision helpers ----";
   emit "def dot(a, b): return a[0]*b[0] + a[1]*b[1]";
@@ -309,6 +318,7 @@ let emit_body tenv (b : body) =
   emit (Printf.sprintf "    \"pos\"    : %s," pos_str);
   emit (Printf.sprintf "    \"vel\"    : %s," vel_str);
   emit (Printf.sprintf "    \"type\"   : %s," type_str);
+  emit "    \"_color\" : _rand_col(),";
   emit "    \"force\"  : [0.0, 0.0],";
   emit "    \"accel\"  : [0.0, 0.0],";
   emit
@@ -626,11 +636,7 @@ let emit_simulation tenv (r : run) (bodies : body list)
   emit "    screen.fill(BG_COLOUR)";
   List.iter
     (fun b ->
-      let colour =
-        match b.body_type with
-        | Dynamic -> "DYNAMIC_COLOUR"
-        | Static -> "STATIC_COLOUR"
-      in
+      let colour = Printf.sprintf "%s[\"_color\"]" b.name in
       emit (Printf.sprintf "    if %s[\"shape\"] == \"circle\":" b.name);
       emit
         (Printf.sprintf

@@ -57,7 +57,7 @@ type token = { kind : token_kind; text : string; lit_val : string }
 
 (* helper functions *)
 
-let is_alpha c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c = '_'
+let is_alpha c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 let is_digit c = c >= '0' && c <= '9'
 let string_of_chars chars = String.concat "" (List.map (String.make 1) chars)
 
@@ -141,7 +141,7 @@ let rec tokenize chars =
       let s, rest = read_str [] t in
       { kind = STRING s; text = s; lit_val = s } :: tokenize rest
   (* identifiers / keywords *)
-  | c :: t when is_alpha c || c = '_' ->
+  | c :: t when is_alpha c ->
       let rec read_id acc = function
         | d :: rest when is_alpha d || is_digit d || d = '_' ->
             read_id (d :: acc) rest

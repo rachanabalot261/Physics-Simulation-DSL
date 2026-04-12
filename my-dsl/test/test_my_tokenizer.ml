@@ -11,7 +11,7 @@ let first_kind s = (List.hd (toks s)).kind
 (* --- 1. Character Helper Tests --- *)
 
 let test_is_alpha _ =
-  assert (is_alpha 'a' && is_alpha 'Z' && is_alpha '_');
+  assert (is_alpha 'a' && is_alpha 'Z' && is_alpha 'k');
   assert (not (is_alpha '5'));
   assert (not (is_alpha '@'))
 

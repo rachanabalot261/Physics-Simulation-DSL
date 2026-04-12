@@ -24,17 +24,32 @@ let advance ps =
 
 let check ps k = current_kind ps = k
 
+let context_snippet ps =
+  let start = max 0 (ps.pos - 2) in
+  let stop = min (Array.length ps.tokens - 1) (ps.pos + 2) in
+
+  let parts =
+    List.init
+      (stop - start + 1)
+      (fun i ->
+        let idx = start + i in
+        let tok = ps.tokens.(idx) in
+        if idx = ps.pos then Printf.sprintf "[>> %s <<]" tok.text else tok.text)
+  in
+  String.concat " " parts
+
 (* consume kind k or raise ParseError *)
 let expect ps k =
   if check ps k then advance ps
   else
     let t = current ps in
+    let ctx = context_snippet ps in
     raise
       (ParseError
          (Printf.sprintf
-            "Syntax Error: Expected '%s' but found '%s' (text: \"%s\"). Check \
-             if you missed a bracket or semicolon."
-            (kind_to_string k) (kind_to_string t.kind) t.text))
+            "Syntax Error: Expected '%s' but found '%s' (text: \"%s\")\n\
+             Context: %s"
+            (kind_to_string k) (kind_to_string t.kind) t.text ctx))
 
 let expect_ident ps =
   match current_kind ps with
