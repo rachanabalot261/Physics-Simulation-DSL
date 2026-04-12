@@ -34,7 +34,7 @@ jobs:
           key: dune-${{ runner.os }}-${{ hashFiles('**/*.ml', '**/*.mli') }}
           restore-keys: dune-${{ runner.os }}-
       - name: Install dependencies
-        run: opam install dune ounit2 ocamlformat -y
+        run: opam install dune ounit2 ocamlformat merlin ocaml-lsp-server -y
       - name: Build
         run: opam exec -- dune build
       - name: Lint (ocamlformat)
