@@ -39,7 +39,7 @@ body target_ball {
 # Apply global friction/drag to all dynamic bodies
 force {
     (b) {
-        b.vel * -drag
+        b.vel * -drag * target_ball.pos.x
     }
 }
 
