@@ -112,14 +112,26 @@ let rec tokenize chars =
       let n_str, rest = read_num [ c ] t in
       let value =
         try float_of_string n_str
-        with Failure _ -> failwith ("Invalid literal: " ^ n_str)
+        with Failure _ ->
+          failwith
+            (Printf.sprintf
+               "Lexer Error: '%s' is not a valid number. Check if you have \
+                multiple decimal points or invalid characters in a numeric \
+                value."
+               n_str)
       in
       { kind = FLOAT value; text = n_str; lit_val = n_str } :: tokenize rest
   (* strings *)
   | '"' :: t ->
       let rec read_str acc = function
         | '"' :: rest -> (string_of_chars (List.rev acc), rest)
-        | [] -> failwith "Unterminated string"
+        | [] ->
+            let partial = string_of_chars (List.rev acc) in
+            failwith
+              (Printf.sprintf
+                 "Lexer Error: The string starting with \"%s\" was never \
+                  closed with a double quote (\")."
+                 partial)
         | '\\' :: 'n' :: rest -> read_str ('\n' :: acc) rest
         | '\\' :: 't' :: rest -> read_str ('\t' :: acc) rest
         | '\\' :: '"' :: rest -> read_str ('"' :: acc) rest
@@ -177,7 +189,13 @@ let rec tokenize chars =
 
       tok :: tokenize rest
   (* error *)
-  | _ -> failwith "Error"
+  | [] ->
+      let partial = string_of_chars (List.rev acc) in
+      failwith
+        (Printf.sprintf
+           "Lexer Error: The string starting with \"%s\" was never closed with \
+            a double quote (\")."
+           partial)
 
 (* Helper to get just the name of the kind *)
 let kind_to_string = function
