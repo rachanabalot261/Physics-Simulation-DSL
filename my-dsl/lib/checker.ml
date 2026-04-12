@@ -906,23 +906,41 @@ let check_property_access env bodies prog =
             | _ -> None)
       | _ -> None)
 
+(* Evaluate a compile-time constant numeric expression, or return None *)
+let rec eval_const_num = function
+  | Float f -> Some f
+  | Unary (Neg, e) -> Option.map (fun v -> -.v) (eval_const_num e)
+  | Unary (Posv, e) -> eval_const_num e
+  | Binary (l, op, r) -> (
+      match (eval_const_num l, eval_const_num r) with
+      | Some lv, Some rv -> (
+          match op with
+          | Add -> Some (lv +. rv)
+          | Sub -> Some (lv -. rv)
+          | Mul -> Some (lv *. rv)
+          | Div -> if rv <> 0.0 then Some (lv /. rv) else None
+          | Pow -> Some (lv ** rv)
+          | _ -> None)
+      | _ -> None)
+  | _ -> None
+
 let check_run_params prog =
   let steps_err =
-    match prog.run.steps with
-    | Float s when s <= 0.0 ->
+    match eval_const_num prog.run.steps with
+    | Some s when s <= 0.0 ->
         [
           gen_error (Printf.sprintf "run: 'steps' must be positive (got %g)" s);
         ]
-    | Float _ -> []
-    | _ -> [ gen_error "run: 'steps' must be a numeric value" ]
+    | Some _ -> []
+    | None -> [ gen_error "run: 'steps' must be a numeric value" ]
   in
 
   let dt_err =
-    match prog.run.dt with
-    | Float d when d <= 0.0 ->
+    match eval_const_num prog.run.dt with
+    | Some d when d <= 0.0 ->
         [ gen_error (Printf.sprintf "run: 'dt' must be positive (got %g)" d) ]
-    | Float _ -> []
-    | _ -> [ gen_error "run: 'dt' must be a float value" ]
+    | Some _ -> []
+    | None -> [ gen_error "run: 'dt' must be a float value" ]
   in
 
   steps_err @ dt_err
