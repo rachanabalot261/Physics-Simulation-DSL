@@ -466,7 +466,7 @@ let check_force_lambdas env bodies prog =
           in
 
           (* identifier existence *)
-          let scope = p1 :: p2 :: g_scope in
+          let scope = p1 :: p2 :: "dt" :: "time" :: g_scope in
           let undef_errs =
             check_expr_in_env scope body_expr
               (Printf.sprintf "Force #%d" (i + 1))
