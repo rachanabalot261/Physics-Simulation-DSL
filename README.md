@@ -1,1 +1,544 @@
-# SWE_Project
+# PhySim — A Domain-Specific Language for 2D Physics Simulation
+
+> **Write physics. See it move.**
+> PhySim is a purpose-built DSL that lets you describe rigid bodies, forces, and collision behaviour in a clean, readable syntax — then compiles it down to a live, animated Python/Pygame simulation.
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Architecture](#architecture)
+- [Language Reference](#language-reference)
+  - [Program Structure](#program-structure)
+  - [Bodies](#bodies)
+  - [Forces](#forces)
+  - [The Run Block](#the-run-block)
+  - [Expressions](#expressions)
+  - [Statements](#statements)
+- [Type System](#type-system)
+- [Static Analysis](#static-analysis)
+- [Code Generation](#code-generation)
+- [Getting Started](#getting-started)
+- [Example Programs](#example-programs)
+- [Project Structure](#project-structure)
+
+---
+
+## Overview
+
+PhySim gives you a declarative way to specify a physics world. Instead of writing boilerplate Pygame loops and collision math by hand, you describe *what* exists and *what forces act* — PhySim handles the rest.
+
+**What you get out of the box:**
+
+- Rigid body simulation with Euler integration
+- Circle–circle, rectangle–rectangle, and circle–rectangle elastic collision response
+- Declarative force functions (gravity, drag, custom field forces, etc.)
+- A static type checker and semantic analyser that catches errors *before* the simulation runs
+- Direct transpilation to clean, runnable Python + Pygame code
+- A real-time animated visualisation window
+
+---
+
+## Architecture
+
+PhySim is implemented in **OCaml** and follows a classic compiler pipeline:
+
+```
+Source Text
+    │
+    ▼
+┌─────────────┐
+│  Tokenizer  │  tokenizer.ml — hand-written lexer
+└──────┬──────┘
+       │  token list
+       ▼
+┌─────────────┐
+│   Parser    │  parser.ml — recursive-descent parser
+└──────┬──────┘
+       │  program (AST)
+       ▼
+┌──────────────┐
+│   Checker    │  checker.ml — type inference + static analysis
+└──────┬───────┘
+       │  (errors, warnings)
+       ▼
+┌──────────────┐
+│   Codegen    │  codegen.ml — emits Python/Pygame source
+└──────┬───────┘
+       │
+       ▼
+  generated/output.py  →  pygame window
+```
+
+| Module | File | Responsibility |
+|---|---|---|
+| AST | `ast.ml` | Canonical type definitions for every language construct |
+| Tokenizer | `tokenizer.ml` | Lexes source text into a token stream |
+| Parser | `parser.ml` | Recursive-descent parser producing a typed AST |
+| Checker | `checker.ml` | Type inference, scope analysis, semantic validation |
+| Codegen | `codegen.ml` | AST → Python/Pygame source emission |
+| Printer | `printer.ml` | Pretty-prints the AST (useful for debugging) |
+
+---
+
+## Language Reference
+
+### Program Structure
+
+A PhySim program has four sections in order:
+
+```
+<window width> <window height>   # optional — defaults to 800 600
+
+<global variable assignments>    # optional
+
+body <name> { ... }              # one or more bodies
+...
+
+force { ... }                    # zero or more forces
+...
+
+run {
+    steps = <n>
+    dt    = <timestep>
+}
+<run block statements>           # optional
+```
+
+---
+
+### Bodies
+
+A `body` represents a physical object in the simulation.
+
+```
+body ball {
+    mass        = 1.0
+    pos         = (400.0, 300.0)
+    vel         = (50.0, 0.0)
+    shape       = circle(15.0)
+    restitution = 0.9
+    tags        = ("bouncy", "player")
+    energy      = 100.0          # custom property
+}
+```
+
+| Field | Required | Type | Description |
+|---|---|---|---|
+| `pos` | ✅ | vector | Initial position `(x, y)` in pixels |
+| `shape` | ✅ | shape | `circle(r)` or `box(w, h)` |
+| `mass` | ✅ (dynamic) | number | Mass in simulation units |
+| `vel` | ✅ (dynamic) | vector | Initial velocity `(vx, vy)` |
+| `restitution` | ❌ | number ∈ [0, 1] | Bounciness — 0 is inelastic, 1 is perfectly elastic. Defaults to `1.0` |
+| `tags` | ❌ | list of strings | Arbitrary string labels for tag-based filtering |
+| `<name> = <expr>` | ❌ | any | Custom user-defined properties, accessible at runtime |
+
+**Body types** are inferred automatically:
+- Provide `mass` + `vel` → **Dynamic** (simulated under forces)
+- Omit both → **Static** (immovable, acts as a boundary)
+
+> ⚠️ Providing `mass` without `vel` or vice versa is a parse error.
+
+---
+
+### Forces
+
+Forces are functions applied to bodies every simulation step. They are expressed as **lambda expressions** that receive a body and the current time, and must return a 2D force vector `(fx, fy)`.
+
+```
+force {
+    (b) { (0.0, -9.8 * b.mass) }   # gravity
+    targets = (ball1, ball2)         # optional: apply only to these bodies
+}
+
+force {
+    (b) { (0.0, -9.8 * b.mass) }
+    target_tags = ("heavy")          # optional: apply to all bodies with this tag
+}
+```
+
+Omitting `targets` and `target_tags` applies the force to **all dynamic bodies**.
+
+Inside the lambda, `time` and `dt` are available as built-in numeric identifiers.
+
+---
+
+### The Run Block
+
+The run block defines how long the simulation runs and at what resolution.
+
+```
+run {
+    steps = 3000.0
+    dt    = 0.016
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `steps` | number > 0 | Total number of simulation steps |
+| `dt` | number > 0 | Time delta per step (seconds). `1/60 ≈ 0.016` for 60 fps |
+
+Statements written **after** the closing `}` of the run block execute once per simulation step (see [Statements](#statements)).
+
+---
+
+### Expressions
+
+PhySim has a rich expression language with full operator precedence.
+
+#### Literals
+
+| Syntax | Type | Example |
+|---|---|---|
+| Floating-point number | `number` | `9.8`, `3.14e2` |
+| Boolean | `bool` | `true`, `false` |
+| String | `string` | `"hello"` |
+| 2D vector | `vector` | `(1.0, 2.0)` |
+
+#### Arithmetic
+
+| Operator | Types | Result |
+|---|---|---|
+| `+`, `-` | num, num | num |
+| `+`, `-` | vec, vec | vec |
+| `*` | num, num | num |
+| `*` | num, vec or vec, num | vec (scalar multiplication) |
+| `/` | num, num | num |
+| `/` | vec, num | vec |
+| `^` | num, num | num (exponentiation) |
+| `-` (unary) | num or vec | negation |
+
+#### Comparison & Logic
+
+```
+a > b    a >= b    a < b    a <= b    a == b    a != b
+a and b    a or b    not a
+```
+
+#### Conditional Expression
+
+```
+if <cond> then <expr> else <expr>
+```
+
+#### Body Field Access
+
+| Accessor | Type | Notes |
+|---|---|---|
+| `b.pos` | vector | Position |
+| `b.vel` | vector | Velocity |
+| `b.mass` | number | Mass |
+| `b.radius` | number | Circle only |
+| `b.width`, `b.height` | number | Rectangle only |
+| `b.force` | vector | Accumulated force (dynamic only) |
+| `b.accel` | vector | Computed acceleration (dynamic only) |
+| `b.<prop>` | any | Custom user-defined property |
+| `b.x`, `b.y` | number | X or Y component of any vector field |
+
+#### Tag Checking
+
+```
+b.hastag("heavy")    # returns bool
+```
+
+#### Vector Utilities
+
+| Function | Input | Output | Description |
+|---|---|---|---|
+| `mag(v)` | vector | number | Euclidean magnitude |
+| `polar_to_rec(r, θ)` | two numbers | vector | Polar → Cartesian |
+| `rec_to_polar(x, y)` | two numbers | vector | Cartesian → Polar |
+
+---
+
+### Statements
+
+These are valid inside the run block (after `run { ... }`):
+
+#### Variable Assignment
+
+```
+x = 3.14 * ball.mass
+```
+
+#### Property Assignment
+
+```
+ball.energy = ball.energy - 10.0
+```
+
+> ⚠️ Physics fields (`pos`, `vel`, `mass`, `radius`, `width`, `height`, `force`, `accel`) are **read-only** and cannot be assigned.
+
+#### Conditional
+
+```
+if ball.pos.y < 0.0 {
+    print(ball.pos)
+} else {
+    print("in bounds")
+}
+```
+
+#### Print
+
+```
+print(ball.pos, ball.vel)
+print("time:", time)
+```
+
+#### ForEach
+
+Iterates over every body in the simulation. An optional filter condition can be provided:
+
+```
+foreach (b) {
+    print(b.pos)
+}
+
+foreach (b, b.hastag("player")) {
+    print("player at:", b.pos)
+}
+```
+
+#### Impulse
+
+Applies an instantaneous velocity change to a dynamic body:
+
+```
+impulse(ball, (0.0, 500.0))
+```
+
+#### On Collision
+
+Executes a block when two specific bodies are detected to have collided in the current step:
+
+```
+oncollision(ball, wall) {
+    print("hit!")
+}
+```
+
+---
+
+## Type System
+
+The checker infers types for all expressions. The type universe is:
+
+| Type | Description |
+|---|---|
+| `number` | Scalar floating-point value |
+| `vector` | A 2-element numeric tuple `(x, y)` |
+| `body` | A reference to a declared physics body |
+| `bool` | Boolean |
+| `string` | String literal |
+| `undefined` | Identifier not yet declared (used to defer errors) |
+| `unknown` | Type could not be resolved (triggers a type error) |
+
+Type inference is structural and propagates through all operators, conditionals, body field accesses, and lambda bodies.
+
+---
+
+## Static Analysis
+
+Before generating any code, the checker runs a comprehensive set of validations and reports **errors** and **warnings** separately.
+
+**Errors (simulation will not run):**
+
+- Undefined variable or identifier used before declaration
+- Type mismatch in assignments, conditions, force return types, impulse arguments, etc.
+- Force lambda does not return a vector
+- Force `targets` list references an undeclared body
+- Duplicate body names
+- Reserved keyword used as a body or variable name
+- Window or run parameters are non-positive or non-numeric
+- Body missing required fields (`pos`, `shape`)
+- Shape dimension is non-positive
+- `radius` accessed on a rectangle body (and vice versa)
+- `force`/`accel` accessed on a static body
+- Division by literal zero
+- Assignment to a read-only physics field
+- Restitution outside [0, 1]
+- `mass`/`vel` defined without each other
+
+**Warnings (simulation will still run):**
+
+- Dynamic body declared with no mass
+- Static body given a mass (it is ignored)
+- No forces declared (bodies will drift at constant velocity)
+- No bodies declared (empty simulation)
+- `if` condition is a float literal (likely a bug)
+- Assigning to a property that was never declared on the body
+
+---
+
+## Code Generation
+
+The code generator traverses the AST and emits a single self-contained Python file to `generated/output.py`. The generated file:
+
+- Imports `pygame`, `math`, and `sys` — no other dependencies
+- Represents each body as a Python dictionary with keys for all fields
+- Compiles vector arithmetic from the DSL directly to Python list comprehensions
+- Generates named force functions and applies them per body per step
+- Runs a Euler integration loop: reset forces → apply forces → compute acceleration → update velocity → update position
+- Handles circle–circle, rectangle–rectangle, and circle–rectangle collision detection and elastic response with positional correction
+- Renders all bodies using pygame's draw primitives (blue for dynamic, grey for static)
+- Displays elapsed simulation time as an HUD overlay
+- Keeps the window open after simulation ends
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- OCaml (≥ 4.12) with `dune`
+- Python 3 with `pygame` installed
+
+```bash
+pip install pygame
+```
+
+### Build
+
+```bash
+dune build
+```
+
+### Run
+
+```bash
+dune exec physim < examples/gravity.phys
+python generated/output.py
+```
+
+### Run Tests
+
+```bash
+dune test
+```
+
+---
+
+## Example Programs
+
+### Gravity with a Static Floor
+
+```
+800.0 600.0
+
+body ball {
+    mass        = 1.0
+    pos         = (400.0, 500.0)
+    vel         = (0.0, 0.0)
+    shape       = circle(15.0)
+    restitution = 0.8
+}
+
+body floor {
+    pos   = (400.0, 30.0)
+    shape = box(800.0, 20.0)
+}
+
+force {
+    (b) { (0.0, -9.8 * b.mass) }
+    targets = (ball)
+}
+
+run {
+    steps = 3000.0
+    dt    = 0.016
+}
+```
+
+### Conditional Thrust (Rocket)
+
+```
+800.0 600.0
+
+body rocket {
+    mass        = 1.0
+    pos         = (400.0, 100.0)
+    vel         = (0.0, 0.0)
+    shape       = circle(12.0)
+    restitution = 1.0
+}
+
+force {
+    (b) { if time < 2.0 then (0.0, 50.0) else (0.0, -9.8 * b.mass) }
+    targets = (rocket)
+}
+
+run {
+    steps = 5000.0
+    dt    = 0.016
+}
+```
+
+### Two-Ball Elastic Collision
+
+```
+800.0 600.0
+
+body ball1 {
+    mass        = 1.0
+    pos         = (100.0, 300.0)
+    vel         = (80.0, 0.0)
+    shape       = circle(20.0)
+    restitution = 1.0
+}
+
+body ball2 {
+    mass        = 1.0
+    pos         = (700.0, 300.0)
+    vel         = (0.0, 0.0)
+    shape       = circle(20.0)
+    restitution = 1.0
+}
+
+force {
+    (b) { (0.0, -9.8 * b.mass) }
+}
+
+run {
+    steps = 3000.0
+    dt    = 0.016
+}
+```
+
+---
+
+## Project Structure
+
+```
+.
+├── lib/
+│   ├── ast.ml           # AST type definitions
+│   ├── tokenizer.ml     # Lexer
+│   ├── parser.ml        # Recursive-descent parser
+│   ├── checker.ml       # Type inference and static analysis
+│   ├── codegen.ml       # Python/Pygame code emitter
+│   └── printer.ml       # AST pretty-printer
+├── bin/
+│   └── main.ml          # Entry point
+├── test/
+│   └── ...              # Test suite
+├── generated/
+│   └── output.py        # Emitted simulation code (gitignored)
+├── examples/
+│   └── ...              # Example .phys programs
+└── dune-project
+```
+
+---
+
+## Design Notes
+
+**Why OCaml?** The algebraic data types and pattern matching in OCaml make AST manipulation extremely natural. Each compiler phase is a clean recursive function over the AST type.
+
+**Why Python/Pygame as a target?** Python is readable, cross-platform, and Pygame gives immediate visual feedback without complex build setups. The generated file is intentionally human-readable so users can inspect and learn from it.
+
+**Vector arithmetic** is transpiled to Python list comprehensions to avoid introducing a NumPy dependency. For example, `a + b` on two vectors becomes `[_a + _b for _a, _b in zip(a, b)]`.
+
+**Static analysis before codegen** means the user gets structured error messages in DSL terms, not confusing Python tracebacks from the generated output.# SWE_Project
