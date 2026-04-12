@@ -31,15 +31,25 @@ let expect ps k =
     let t = current ps in
     raise
       (ParseError
-         (Printf.sprintf "Syntax Error: Expected '%s' but found '%s' (text: \"%s\"). Check if you missed a bracket or semicolon." 
+         (Printf.sprintf
+            "Syntax Error: Expected '%s' but found '%s' (text: \"%s\"). Check \
+             if you missed a bracket or semicolon."
             (kind_to_string k) (kind_to_string t.kind) t.text))
 
 let expect_ident ps =
   match current_kind ps with
-  | IDENT n -> ignore (advance ps); n
-  | _ -> 
-    let t = current ps in
-    raise (ParseError (Printf.sprintf "Naming Error: Expected a name/identifier here, but got '%s'. Did you use a reserved keyword as a name?" (kind_to_string t.kind)))
+  | IDENT n ->
+      ignore (advance ps);
+      n
+  | _ ->
+      let t = current ps in
+      raise
+        (ParseError
+           (Printf.sprintf
+              "Naming Error: Expected a name/identifier here, but got '%s'. \
+               Did you use a reserved keyword as a name?"
+              (kind_to_string t.kind)))
+
 let explode s =
   let rec exp i acc = if i < 0 then acc else exp (i - 1) (s.[i] :: acc) in
   exp (String.length s - 1) []
@@ -264,9 +274,16 @@ and parse_primary ps =
         else (
           ignore (expect ps RPAREN);
           e1))
-  | _ -> 
+  | _ ->
       let t = current ps in
-      raise (ParseError (Printf.sprintf "Expression Error: I don't know what to do with '%s' inside this expression. Did you forget an operator (+, -, *) or leave a parenthesis open?" t.text))
+      raise
+        (ParseError
+           (Printf.sprintf
+              "Expression Error: I don't know what to do with '%s' inside this \
+               expression. Did you forget an operator (+, -, *) or leave a \
+               parenthesis open?"
+              t.text))
+
 (* Helpers *)
 let parse_expr_list ps =
   ignore (expect ps LPAREN);
@@ -295,9 +312,14 @@ let parse_string_list ps =
           loop (s :: acc))
         else List.rev (s :: acc)
     | RPAREN -> List.rev acc
-    | _ -> 
+    | _ ->
         let t = current ps in
-        raise (ParseError (Printf.sprintf "List Error: I found '%s' but was expecting a name (identifier) or a comma in this list." t.text))
+        raise
+          (ParseError
+             (Printf.sprintf
+                "List Error: I found '%s' but was expecting a name \
+                 (identifier) or a comma in this list."
+                t.text))
   in
   let res = loop [] in
   ignore (expect ps RPAREN);
@@ -376,9 +398,15 @@ let rec parse_stmt ps =
         ignore (expect ps ASSIGN);
         Assign (n, parse_expr ps)
       end
-  | _ -> 
+  | _ ->
       let t = current ps in
-      raise (ParseError (Printf.sprintf "Statement Error: I encountered '%s' but was expecting a command like 'if', 'print', 'foreach', or a variable assignment." t.text))
+      raise
+        (ParseError
+           (Printf.sprintf
+              "Statement Error: I encountered '%s' but was expecting a command \
+               like 'if', 'print', 'foreach', or a variable assignment."
+              t.text))
+
 and parse_block ps =
   let rec loop acc =
     match current_kind ps with
@@ -453,9 +481,15 @@ let parse_body ps =
         ignore (expect ps ASSIGN);
         pr := (x, parse_expr ps) :: !pr;
         collect ()
-    | _ -> 
+    | _ ->
         let t = current ps in
-        raise (ParseError (Printf.sprintf "Body Definition Error: '%s' is not a valid property for body '%s'. Valid fields are: mass, pos, vel, shape, restitution, and tags." t.text n))
+        raise
+          (ParseError
+             (Printf.sprintf
+                "Body Definition Error: '%s' is not a valid property for body \
+                 '%s'. Valid fields are: mass, pos, vel, shape, restitution, \
+                 and tags."
+                t.text n))
   in
   collect ();
   ignore (expect ps RBRACE);
