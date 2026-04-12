@@ -79,7 +79,7 @@ let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
       else Printf.sprintf "((%s) * (%s))" (emit_expr tenv l) (emit_expr tenv r)
   | Binary (l, ((Add | Sub) as op), r) ->
       let op_s = match op with Add -> "+" | Sub -> "-" | _ -> assert false in
-      if is_tuple_expr l && is_tuple_expr r then
+      if is_tuple_expr l || is_tuple_expr r then
         Printf.sprintf "[_a %s _b for _a, _b in zip((%s), (%s))]" op_s
           (emit_expr tenv l) (emit_expr tenv r)
       else

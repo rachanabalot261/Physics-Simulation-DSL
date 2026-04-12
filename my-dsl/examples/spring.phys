@@ -22,7 +22,7 @@ force {
         # Hooke's Law: F = -k * x
         # x is the displacement vector (current position - anchor position)
         
-        ((-k_spring) * (b.pos)) + ((-damping) * b.vel)
+        ((-k_spring) * (b.pos - b.anchor)) + ((-damping) * b.vel)
     }
     targets = (mass_block)
 }
@@ -30,7 +30,4 @@ force {
 run {
     steps = 6000.0
     dt = 0.016
-}
-foreach(b){
-     print(b.anchor)   
 }
