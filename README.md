@@ -364,11 +364,7 @@ Before generating any code, the checker runs a comprehensive set of validations 
 
 **Warnings (simulation will still run):**
 
-- Dynamic body declared with no mass
-- Static body given a mass (it is ignored)
-- No forces declared (bodies will drift at constant velocity)
 - No bodies declared (empty simulation)
-- `if` condition is a float literal (likely a bug)
 - Assigning to a property that was never declared on the body
 
 ---
@@ -382,7 +378,7 @@ The code generator traverses the AST and emits a single self-contained Python fi
 - Compiles vector arithmetic from the DSL directly to Python list comprehensions
 - Generates named force functions and applies them per body per step
 - Runs a Euler integration loop: reset forces → apply forces → compute acceleration → update velocity → update position
-- Handles circle–circle, rectangle–rectangle, and circle–rectangle collision detection and elastic response with positional correction
+- Handles circle–circle, rectangle–rectangle, and circle–rectangle collision detection and response with positional correction
 - Renders all bodies using pygame's draw primitives (blue for dynamic, grey for static)
 - Displays elapsed simulation time as an HUD overlay
 - Keeps the window open after simulation ends
