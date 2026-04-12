@@ -37,3 +37,6 @@ perf.data.old
 profile.json.gz
 
 generated/
+
+# binaries
+*.exe

@@ -7,3 +7,8 @@
  (name test_my_parser)
  (modules test_my_parser)
  (libraries my_dsl ounit2))
+
+(test
+ (name test_my_checker)
+ (modules test_my_checker)
+ (libraries my_dsl ounit2))

@@ -942,6 +942,6 @@ let test_globals : program =
       ];
     run = { steps = Float 3000.0; dt = Float 0.016; body = [] };
   }
-
+(* 
 (* Change this line to switch between tests *)
-let () = generate test_two_balls
+let () = generate test_two_balls *)
