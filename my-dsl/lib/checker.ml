@@ -144,33 +144,16 @@ let rec infer env bodies prog expr =
         | Add | Sub ->
             if t1 = TNum && t2 = TNum then TNum
             else if t1 = TTuple && t2 = TTuple then TTuple
-            else if t1 <> t2 then
-              failwith
-                (Printf.sprintf
-                   "Type Error: Cannot %s %s and %s. Vectors can only be \
-                    added/subtracted with other vectors."
-                   (if op = Add then "add" else "subtract")
-                   (string_of_ty t1) (string_of_ty t2))
             else TUnknown
         | Mul ->
             if t1 = TNum && t2 = TNum then TNum
             else if (t1 = TNum && t2 = TTuple) || (t1 = TTuple && t2 = TNum)
             then TTuple
-            else
-              failwith
-                (Printf.sprintf
-                   "Type Error: Multiplication is only allowed between (Number \
-                    * Number) or (Number * Vector). Got %s * %s."
-                   (string_of_ty t1) (string_of_ty t2))
+            else TUnknown
         | Div ->
             if t1 = TNum && t2 = TNum then TNum
             else if t1 = TTuple && t2 = TNum then TTuple
-            else
-              failwith
-                (Printf.sprintf
-                   "Type Error: Division is only allowed for (Number / Number) \
-                    or (Vector / Number). Cannot divide %s by %s."
-                   (string_of_ty t1) (string_of_ty t2))
+            else TUnknown
         | Pow -> if t1 = TNum && t2 = TNum then TNum else TUnknown
         | Gt | Lt | Ge | Le ->
             if t1 = TNum && t2 = TNum then TBool else TUnknown
@@ -201,12 +184,7 @@ let rec infer env bodies prog expr =
   | BodyField (e, field) -> (
       let t = infer env bodies prog e in
       if t = TUndefined then TUndefined
-      else if t <> TBody then
-        failwith
-          (Printf.sprintf
-             "Logic Error: Field access attempted on %s. Only bodies have \
-              fields like 'pos' or 'vel'."
-             (string_of_ty t))
+      else if t <> TBody then TUnknown
       else
         match e with
         | Ident name ->
@@ -484,24 +462,16 @@ let check_force_lambdas env bodies prog =
           Hashtbl.replace local_env "time" TNum;
           Hashtbl.replace local_env "dt" TNum;
 
-          let type_err =
-            if undef_errs = [] && t = TUnknown then
+          let type_errs =
+            let t_body = infer local_env bodies prog body_expr in
+            if undef_errs <> [] then []
+            else if t_body = TTuple || t_body = TUndefined then []
+              (* Bypass if undefined *)
+            else
               [
                 gen_error
-                  (Printf.sprintf
-                     "Assignment Error: Cannot assign %s to '%s'. The \
-                      expression logic is invalid."
-                     (string_of_ty t) name);
+                  (Printf.sprintf "Force #%d: must return (num, num)" (i + 1));
               ]
-            else if t = TBody then
-              [
-                gen_error
-                  (Printf.sprintf
-                     "Logic Error: Cannot reassign the body constant '%s' to a \
-                      new value."
-                     name);
-              ]
-            else []
           in
 
           param_errs @ undef_errs @ type_errs
@@ -567,14 +537,7 @@ let check_run_block prog =
 
         let cond_type_err =
           if cond_undef_errs = [] && t_cond <> TBool && t_cond <> TUndefined
-          then
-            [
-              gen_error
-                (Printf.sprintf
-                   "Condition Error: 'if' requires a boolean, but you provided \
-                    a %s."
-                   (string_of_ty t_cond));
-            ]
+          then [ gen_error "run block: if condition must be boolean" ]
           else []
         in
 
