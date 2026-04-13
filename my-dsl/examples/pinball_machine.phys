@@ -1,0 +1,235 @@
+700.0 800.0
+
+# ============================================================
+#  SIMULATION: Pinball Machine
+# ============================================================
+# A realistic pinball table. The ball is launched from a
+# plunger (impulse at t=0.1s) upward into a field of circular
+# bumpers. Each bumper is a small static circle. When the ball
+# collides with a bumper, it records a "hit" and the score
+# increments. Two static box flippers sit at the bottom.
+# A drain zone at the very bottom ends the "turn" (detected
+# via ball.pos.y threshold).
+#
+# The ball loses a little energy each bounce (restitution = 0.72)
+# but bumpers themselves are highly elastic (restitution = 0.95
+# on the static side; the collision resolution uses min of both,
+# so effective restitution ≈ 0.72).
+#
+# Forces:
+#   - Gravity pulling the ball downward at all times
+#   - Light side-spin drag that slightly curves the ball's
+#     horizontal path (simulates table tilt, a realistic pinball
+#     characteristic — real tables tilt ~6.5 degrees)
+#   - A weak rightward force applied only while time < 0.08
+#     (the plunger compression building up, then releasing)
+# ============================================================
+
+score         = 0.0
+launched      = false
+drained       = false
+
+body ball {
+    mass        = 1.0
+    pos         = (640.0, 120.0)      # plunger lane, bottom right
+    vel         = (0.0, 0.0)
+    shape       = circle(12.0)
+    restitution = 0.72
+    tags        = ("ball")
+    total_hits  = 0.0
+}
+
+# ---- Static bumpers — circular obstacles --------------------
+
+body bumper_a {
+    pos   = (200.0, 720.0)
+    shape = circle(28.0)
+}
+
+body bumper_b {
+    pos   = (420.0, 760.0)
+    shape = circle(28.0)
+}
+
+body bumper_c {
+    pos   = (320.0, 620.0)
+    shape = circle(24.0)
+}
+
+body bumper_d {
+    pos   = (500.0, 660.0)
+    shape = circle(24.0)
+}
+
+body bumper_e {
+    pos   = (130.0, 580.0)
+    shape = circle(20.0)
+}
+
+body bumper_f {
+    pos   = (560.0, 540.0)
+    shape = circle(20.0)
+}
+
+# ---- Guide rails / slingshots (angled box guides) ----------
+
+body sling_left {
+    pos   = (120.0, 280.0)
+    shape = box(18.0, 130.0)
+}
+
+body sling_right {
+    pos   = (490.0, 280.0)
+    shape = box(18.0, 130.0)
+}
+
+# ---- Flippers at the bottom --------------------------------
+
+body flipper_left {
+    pos   = (185.0, 105.0)
+    shape = box(110.0, 16.0)
+}
+
+body flipper_right {
+    pos   = (425.0, 105.0)
+    shape = box(110.0, 16.0)
+}
+
+# ---- Outer walls --------------------------------------------
+
+body wall_left {
+    pos   = (15.0, 450.0)
+    shape = box(20.0, 900.0)
+}
+
+body wall_right {
+    pos   = (685.0, 450.0)
+    shape = box(20.0, 900.0)
+}
+
+body wall_top {
+    pos   = (350.0, 885.0)
+    shape = box(700.0, 20.0)
+}
+
+# Plunger lane right wall — separates launch channel
+body plunger_wall {
+    pos   = (610.0, 350.0)
+    shape = box(16.0, 520.0)
+}
+
+# Drain floor — ball rests here after draining
+body drain_floor {
+    pos   = (305.0, 18.0)
+    shape = box(590.0, 26.0)
+}
+
+# ---- Forces -------------------------------------------------
+
+# Gravity — always on
+force {
+    (b) { (0.0, -30 * b.mass) }
+    target_tags = ("ball")
+}
+
+# Table tilt: constant gentle leftward push (6.5° tilt equivalent)
+# F_x = -m * g * sin(6.5°) ≈ -m * 9.8 * 0.113 ≈ -1.11 * m
+force {
+    (b) { (-1.11 * b.mass, 0.0) }
+    target_tags = ("ball")
+}
+
+# Plunger compression: rightward push while "winding up" (t < 0.08)
+# Then releases into the launch impulse below
+force {
+    (b) {
+        if time < 0.08 then (18.0 * b.mass, 0.0) else (0.0, 0.0)
+    }
+    target_tags = ("ball")
+}
+
+# Very slight velocity-dependent drag (air resistance in cabinet)
+force {
+    (b) { (-0.04) * b.vel }
+    target_tags = ("ball")
+}
+
+# ---- Simulation ---------------------------------------------
+
+run {
+    steps = 25000.0
+    dt    = 0.016
+}
+
+# ---- Plunger launch at t = 0.1s ----------------------------
+if time > 0.10 and launched == false {
+    launched = true
+    impulse(ball, (-200.0, 800.0))     # hard upward-left launch
+    print("=== LAUNCH! ball force at release:", ball.force, "===")
+}
+
+# ---- Drain detection ---------------------------------------
+if ball.pos.y < 55.0 and not(drained) and launched {
+    drained = true
+    print(">>> DRAIN! Final score:", score, "Total bumper hits:", ball.total_hits)
+    print(">>> Ball came to rest at x =", ball.pos.x)
+}
+
+# ---- Bumper collision scoring ------------------------------
+oncollision(ball, bumper_a) {
+    score           = score + 100.0
+    ball.total_hits = ball.total_hits + 1.0
+    print("BUMPER A  +100  score:", score, "ball speed:", mag(ball.vel))
+}
+
+oncollision(ball, bumper_b) {
+    score           = score + 100.0
+    ball.total_hits = ball.total_hits + 1.0
+    print("BUMPER B  +100  score:", score, "ball speed:", mag(ball.vel))
+}
+
+oncollision(ball, bumper_c) {
+    score           = score + 200.0
+    ball.total_hits = ball.total_hits + 1.0
+    print("BUMPER C  +200  score:", score, "ball speed:", mag(ball.vel))
+}
+
+oncollision(ball, bumper_d) {
+    score           = score + 200.0
+    ball.total_hits = ball.total_hits + 1.0
+    print("BUMPER D  +200  score:", score, "ball speed:", mag(ball.vel))
+}
+
+oncollision(ball, bumper_e) {
+    score           = score + 500.0
+    ball.total_hits = ball.total_hits + 1.0
+    print("BUMPER E  +500  score:", score, "ball speed:", mag(ball.vel))
+}
+
+oncollision(ball, bumper_f) {
+    score           = score + 500.0
+    ball.total_hits = ball.total_hits + 1.0
+    print("BUMPER F  +500  score:", score, "ball speed:", mag(ball.vel))
+}
+
+oncollision(ball, flipper_left) {
+    print("--- left flipper. vel:", ball.vel)
+}
+
+oncollision(ball, flipper_right) {
+    print("--- right flipper. vel:", ball.vel)
+}
+
+oncollision(ball, sling_left) {
+    score = score + 50.0
+    print("slingshot left  +50  score:", score)
+}
+
+oncollision(ball, sling_right) {
+    score = score + 50.0
+    print("slingshot right +50  score:", score)
+}
+
+foreach(a){foreach(b){oncollision(a,b){
+print("score:", score)
+}}}

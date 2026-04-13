@@ -1,0 +1,118 @@
+800.0 600.0
+
+# ============================================================
+#  TEST : Sliding Box Stack — Rectangle Collisions
+# ============================================================
+# A tower of three boxes slides off a tilted ramp (a rotated
+# static box) under gravity. Tests rectangle-rectangle and
+# rectangle-floor collision response.
+#
+# DSL features exercised:
+#   - box(w, h) shapes on DYNAMIC bodies (not just static)
+#   - Multiple static boxes forming a ramp + floor
+#   - b.width, b.height field access in print
+#   - Friction-like horizontal drag force on all tagged bodies
+#   - oncollision between two box bodies
+#   - Custom property tracking total energy lost to drag
+#   - if/else inside run block to detect when stack has settled
+#   - mag(b.vel) < threshold to detect near-rest state
+#
+# Expected: boxes slide down, collide with floor and each other,
+# eventually come to rest. Drag bleeds off kinetic energy.
+# ============================================================
+
+drag_k = 2.2
+
+body box_top {
+    mass        = 1.5
+    pos         = (340.0, 480.0)
+    vel         = (0.0, -10.0)
+    shape       = box(50.0, 30.0)
+    restitution = 0.3
+    tags        = ("stack")
+    drag_loss   = 0.0
+}
+
+body box_mid {
+    mass        = 2.5
+    pos         = (340.0, 440.0)
+    vel         = (0.0, -10.0)
+    shape       = box(60.0, 30.0)
+    restitution = 0.25
+    tags        = ("stack")
+    drag_loss   = 0.0
+}
+
+body box_bot {
+    mass        = 4.0
+    pos         = (340.0, 395.0)
+    vel         = (5.0, -10.0)
+    shape       = box(70.0, 35.0)
+    restitution = 0.2
+    tags        = ("stack")
+    drag_loss   = 0.0
+}
+
+# Static floor
+body floor {
+    pos   = (400.0, 20.0)
+    shape = box(800.0, 30.0)
+}
+
+# Static ramp — a wide flat box placed asymmetrically to act as slope
+body ramp {
+    pos   = (200.0, 120.0)
+    shape = box(320.0, 18.0)
+}
+
+# Static left wall
+body wall_left {
+    pos   = (10.0, 300.0)
+    shape = box(20.0, 600.0)
+}
+
+# Gravity on all stack members
+force {
+    (b) { (0.0, -98 * b.mass) }
+    target_tags = ("stack")
+}
+
+# Friction-like drag — opposes velocity
+force {
+    (b) { (-drag_k) * b.vel }
+    target_tags = ("stack")
+}
+
+run {
+    steps = 8000.0
+    dt    = 0.016
+}
+
+# Accumulate drag energy loss (approximate: power = F · v = drag_k * |v|^2)
+box_top.drag_loss = box_top.drag_loss + drag_k * mag(box_top.vel) ^ 2.0 * dt
+box_mid.drag_loss = box_mid.drag_loss + drag_k * mag(box_mid.vel) ^ 2.0 * dt
+box_bot.drag_loss = box_bot.drag_loss + drag_k * mag(box_bot.vel) ^ 2.0 * dt
+
+# Detect settled state
+if mag(box_bot.vel) < 1.0 {
+    print("stack settling. box dims:", box_bot.width, "x", box_bot.height)
+}
+
+oncollision(box_top, box_mid) {
+    if(mag(box_mid.vel)>5){
+    print("top hit mid! top vel:", box_top.vel)
+    }
+}
+
+oncollision(box_mid, box_bot) {
+    if(mag(box_mid.vel)>5){
+    print("mid hit bot! mid vel:", box_mid.vel)
+    }
+}
+
+oncollision(box_bot, floor) {
+    if(mag(box_top.vel)>5){
+    print("bot hit floor. total drag loss:", box_bot.drag_loss)
+    }
+}
+

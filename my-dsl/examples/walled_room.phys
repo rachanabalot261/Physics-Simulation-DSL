@@ -1,0 +1,64 @@
+800.0 600.0
+
+# ============================================================
+#  TEST : Ball Trapped in a Walled Room
+# ============================================================
+# Tests STATIC bodies (box shapes with no mass/vel) used as
+# boundary walls. The ball bounces indefinitely between four
+# walls under gravity.
+#
+# Expected: ball arcs under gravity, loses energy each bounce,
+# eventually settles on the floor. Walls deflect it laterally.
+# ============================================================
+
+body ball {
+    mass        = 1.0
+    pos         = (200.0, 450.0)
+    vel         = (120.0, 80.0)
+    shape       = circle(14.0)
+    restitution = 0.75
+    tags        = ("dynamic")
+    bounces     = 0.0
+}
+
+# Static boundaries — no mass or vel, so they are immovable
+body floor {
+    pos   = (400.0, 15.0)
+    shape = box(780.0, 20.0)
+}
+
+body ceiling {
+    pos   = (400.0, 585.0)
+    shape = box(780.0, 20.0)
+}
+
+body wall_left {
+    pos   = (15.0, 300.0)
+    shape = box(20.0, 560.0)
+}
+
+body wall_right {
+    pos   = (785.0, 300.0)
+    shape = box(20.0, 560.0)
+}
+
+# Gravity — applied only to bodies tagged "dynamic"
+force {
+    (b) { (0.0, -100 * b.mass) }
+    target_tags = ("dynamic")
+}
+
+run {
+    steps = 6000.0
+    dt    = 0.016
+}
+
+# Per-step output: ball's position components
+if ball.pos.y < 50.0 {
+    print("ball near floor at x =", ball.pos.x)
+}
+
+oncollision(ball, floor) {
+    ball.bounces = ball.bounces + 1.0
+    print("bounce #", ball.bounces, "vel_y =", ball.vel.y)
+}

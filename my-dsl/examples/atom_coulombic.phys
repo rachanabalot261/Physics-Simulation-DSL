@@ -1,0 +1,75 @@
+# Window configuration
+800.0 600.0
+
+# --------------------------------------------------
+# Global Constants
+# --------------------------------------------------
+# Coulomb's constant (scaled up for visual simulation)
+k_coulomb = 150000.0
+
+# --------------------------------------------------
+# Charged Bodies
+# --------------------------------------------------
+
+body proton {
+    mass = 5.0
+    pos = (400.0, 300.0)
+    vel = (0.0, 0.0)
+    shape = circle(20.0)
+    restitution = 0.5
+    charge = 1.0
+}
+
+body electron1 {
+    mass = 1.0
+    pos = (200.0, 300.0)
+    # Give it an initial tangential velocity to create an orbit
+    vel = (0.0, 150.0)/10
+    shape = circle(10.0)
+    restitution = 0.5
+    charge = -1.0
+}
+
+body electron2 {
+    mass = 1.0
+    pos = (600.0, 300.0)
+    # Opposite initial velocity to orbit the other way
+    vel = (0.0, -150.0)/10
+    shape = circle(10.0)
+    restitution = 0.5
+    charge = -1.0
+}
+
+# --------------------------------------------------
+# Electrostatic Force Logic
+# --------------------------------------------------
+
+force {
+    (b) {
+        # Sum of forces from all particles. 
+        # The 'if' guard prevents a particle from applying infinite force to itself.
+        
+        (if mag(proton.pos - b.pos) > 5.0 then
+            (proton.pos - b.pos) * (-k_coulomb * b.charge * proton.charge / (mag(proton.pos - b.pos) ^ 3.0))
+        else 
+            (0.0, 0.0))
+        +
+        (if mag(electron1.pos - b.pos) > 5.0 then
+            (electron1.pos - b.pos) * (-k_coulomb * b.charge * electron1.charge / (mag(electron1.pos - b.pos) ^ 3.0))
+        else 
+            (0.0, 0.0))
+        +
+        (if mag(electron2.pos - b.pos) > 5.0 then
+            (electron2.pos - b.pos) * (-k_coulomb * b.charge * electron2.charge / (mag(electron2.pos - b.pos) ^ 3.0))
+        else 
+            (0.0, 0.0))
+    }
+}
+
+# --------------------------------------------------
+# Simulation Run Block
+# --------------------------------------------------
+run {
+    steps = 8000.0
+    dt = 0.016
+}

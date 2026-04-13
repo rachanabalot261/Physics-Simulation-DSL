@@ -1,0 +1,70 @@
+# Window configuration
+800.0 600.0
+
+# --------------------------------------------------
+# Global Constants
+# --------------------------------------------------
+# Controls how quickly the puck and mallet slide to a halt
+table_friction = 0.4
+
+# --------------------------------------------------
+# Dynamic Bodies (Puck and Mallet)
+# --------------------------------------------------
+
+body puck {
+    mass = 0.5
+    pos = (400.0, 300.0)
+    vel = (50.0, -50.0)
+    shape = circle(20.0)
+    # High restitution so it bounces energetically off the walls
+    restitution = 0.95
+    tags = ("puck")
+}
+
+body mallet {
+    mass = 2.0
+    pos = (400.0, 100.0)
+    # Mallet starts with a high upward velocity to strike the puck
+    vel = (100.0, 600.0)
+    shape = circle(30.0)
+    # Lower restitution so the mallet transfers energy but doesn't bounce wildly
+    restitution = 0.3
+    tags = ("mallet")
+}
+
+# --------------------------------------------------
+# Static Bodies (Table Boundaries)
+# --------------------------------------------------
+
+body wall_top { pos = (400.0, 590.0) shape = box(780.0, 20.0) restitution = 0.9 }
+body wall_bottom { pos = (400.0, 10.0) shape = box(780.0, 20.0) restitution = 0.9 }
+body wall_left { pos = (10.0, 300.0) shape = box(20.0, 580.0) restitution = 0.9 }
+body wall_right { pos = (790.0, 300.0) shape = box(20.0, 580.0) restitution = 0.9 }
+
+# --------------------------------------------------
+# Forces
+# --------------------------------------------------
+
+force {
+    (b) {
+        if b.hastag("puck") or b.hastag("mallet") then
+            # Friction opposes the velocity vector
+            (-table_friction) * b.vel
+        else
+            (0.0, 0.0)
+    }
+}
+
+# --------------------------------------------------
+# Simulation Run Block
+# --------------------------------------------------
+run {
+    steps = 4000.0
+    dt = 0.016
+}
+
+# Run-time event detection (Parsed directly into the run block's statement list)
+oncollision(mallet, puck) {
+    # This will print to your terminal exactly when the mathematical overlap occurs
+    print("CLACK! Mallet struck the puck at time:", time)
+}

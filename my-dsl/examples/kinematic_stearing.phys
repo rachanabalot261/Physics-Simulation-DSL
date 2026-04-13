@@ -1,0 +1,90 @@
+# Window configuration
+800.0 800.0
+
+# --------------------------------------------------
+# Global Constants
+# --------------------------------------------------
+printed=false
+speed = 100.0
+steer_strength = 60.0
+
+# Math for the expected collision
+side_length = 400.0
+expected_time = side_length / speed
+
+# --------------------------------------------------
+# Bodies
+# --------------------------------------------------
+body p1 { mass = 1.0  pos = (200.0, 200.0)  vel = (0.0, 0.0)  shape = circle(5.0) }
+body p2 { mass = 1.0  pos = (600.0, 200.0)  vel = (0.0, 0.0)  shape = circle(5.0) }
+body p3 { mass = 1.0  pos = (600.0, 600.0)  vel = (0.0, 0.0)  shape = circle(5.0) }
+body p4 { mass = 1.0  pos = (200.0, 600.0)  vel = (0.0, 0.0)  shape = circle(5.0) }
+
+# --------------------------------------------------
+# Forces (Continuous Proportional Steering)
+# --------------------------------------------------
+
+# p1 chases p2
+force {
+    (b) {
+        if (mag(p2.pos - b.pos) > 2.0) then
+            (((p2.pos - b.pos) / mag(p2.pos - b.pos)) * speed - b.vel) * steer_strength
+        else
+            ((0.0, 0.0) - b.vel) * steer_strength
+    }
+    targets = (p1)
+}
+
+# p2 chases p3
+force {
+    (b) {
+        if (mag(p3.pos - b.pos) > 2.0) then
+            (((p3.pos - b.pos) / mag(p3.pos - b.pos)) * speed - b.vel) * steer_strength
+        else
+            ((0.0, 0.0) - b.vel) * steer_strength
+    }
+    targets = (p2)
+}
+
+# p3 chases p4
+force {
+    (b) {
+        if (mag(p4.pos - b.pos) > 2.0) then
+            (((p4.pos - b.pos) / mag(p4.pos - b.pos)) * speed - b.vel) * steer_strength
+        else
+            ((0.0, 0.0) - b.vel) * steer_strength
+    }
+    targets = (p3)
+}
+
+# p4 chases p1
+force {
+    (b) {
+        if (mag(p1.pos - b.pos) > 2.0) then
+            (((p1.pos - b.pos) / mag(p1.pos - b.pos)) * speed - b.vel) * steer_strength
+        else
+            ((0.0, 0.0) - b.vel) * steer_strength
+    }
+    targets = (p4)
+}
+
+# --------------------------------------------------
+# Simulation Run Block
+# --------------------------------------------------
+run {
+    steps = 4000.0
+    dt = 0.016
+}
+
+# --------------------------------------------------
+# Run-Time Diagnostics (Executes Every Frame)
+# --------------------------------------------------
+
+if time < 0.02 {
+    print("Expected time to collide:", expected_time)
+}
+
+if mag(p1.pos-p2.pos)<(0.2+p1.radius+p2.radius) and not printed {
+    printed=true
+    print("Collision occurs at:",time)
+}

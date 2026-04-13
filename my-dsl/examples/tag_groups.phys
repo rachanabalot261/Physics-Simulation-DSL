@@ -1,0 +1,137 @@
+900.0 600.0
+
+# ============================================================
+#  TEST : Tag-Based Force Filtering — Heavy vs Light Bodies
+# ============================================================
+# Two groups of balls share the same arena:
+#   "heavy" balls: large mass, strong gravity, low restitution
+#   "light" balls: small mass, weak gravity, high restitution
+#
+# Forces are applied by tag, so each group feels a different
+# effective gravitational field — like different planets.
+# A shared magnetic-style central attractor acts on ALL bodies.
+#
+# Expected: heavy balls fall fast and stay low; light balls
+# float high and bounce around energetically. Both are pulled
+# toward the attractor at center.
+# ============================================================
+
+G_center = 1800.0
+
+body heavy1 {
+    mass        = 8.0
+    pos         = (150.0, 500.0)
+    vel         = (60.0, 20.0)
+    shape       = circle(22.0)
+    restitution = 0.3
+    tags        = ("heavy")
+    label       = "H1"
+}
+
+body heavy2 {
+    mass        = 10.0
+    pos         = (300.0, 480.0)
+    vel         = (-40.0, 30.0)
+    shape       = circle(25.0)
+    restitution = 0.25
+    tags        = ("heavy")
+    label       = "H2"
+}
+
+body light1 {
+    mass        = 0.5
+    pos         = (600.0, 400.0)
+    vel         = (-80.0, 60.0)
+    shape       = circle(10.0)
+    restitution = 0.95
+    tags        = ("light")
+    label       = "L1"
+}
+
+body light2 {
+    mass        = 0.4
+    pos         = (750.0, 450.0)
+    vel         = (50.0, -70.0)
+    shape       = circle(8.0)
+    restitution = 0.98
+    tags        = ("light")
+    label       = "L2"
+}
+
+body light3 {
+    mass        = 0.6
+    pos         = (680.0, 300.0)
+    vel         = (30.0, 80.0)
+    shape       = circle(11.0)
+    restitution = 0.92
+    tags        = ("light")
+    label       = "L3"
+}
+
+# Static platform floor
+body floor {
+    pos   = (450.0, 15.0)
+    shape = box(880.0, 20.0)
+}
+
+# Static central attractor pillar (visual reference)
+body attractor_post {
+    pos   = (450.0, 300.0)
+    shape = box(12.0, 12.0)
+}
+
+# Strong gravity for heavy bodies
+force {
+    (b) { (0.0, -18.0 * b.mass) }
+    target_tags = ("heavy")
+}
+
+# Weak gravity for light bodies
+force {
+    (b) { (0.0, -3.5 * b.mass) }
+    target_tags = ("light")
+}
+
+# Central attraction toward (450, 300) — acts on ALL dynamic bodies
+force {
+    (b) {
+        ((450.0, 300.0) - b.pos) * (G_center / (mag((450.0, 300.0) - b.pos) ^ 2.0))
+    }
+}
+
+run {
+    steps = 10000.0
+    dt    = 0.016
+}
+
+
+oncollision(heavy1, heavy2) {
+    print("heavy collision! combined force:", heavy1.force)
+	# Print heavy bodies only
+    foreach (b, b.hastag("heavy")) {
+        print("HEAVY:", b.pos, "vel:", b.vel)
+    }
+
+    # Print light bodies only
+    foreach (b, b.hastag("light")) {
+        print("light:", b.pos)
+    }
+}
+
+foreach(b1,b1.hastag("light")){foreach(b2, b2.hastag("light")){
+oncollision(b1,b2) {
+    print("light collision!")
+    foreach (b, b.hastag("heavy")) {
+        print("HEAVY:", b.pos, "vel:", b.vel)
+    }
+
+    # Print light bodies only
+    foreach (b, b.hastag("light")) {
+        print("light:", b.pos)
+    }
+}}}
+
+foreach(b1,b1.hastag("heavy")){foreach(b2, b2.hastag("light")){
+oncollision(b1,b2) {
+    print("heavy-light collision!")
+}}}

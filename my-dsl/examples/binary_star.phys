@@ -1,0 +1,101 @@
+1000.0 700.0
+
+# ============================================================
+# Binary Star System with Hyperbolic Comet Flyby
+# ============================================================
+# Two stars of different masses orbit their shared barycenter.
+# A rogue comet enters from the far left with enough speed to
+# escape the system — but the binary's combined gravity bends
+# its trajectory dramatically before it flies out the other side.
+#
+# Expected behaviour:
+#   - The two stars maintain a stable mutual orbit
+#   - The comet's path curves sharply as it passes near star_a
+#   - Comet exits with a different angle than it entered (gravity assist)
+#   - Neither star is knocked significantly out of its orbit
+#
+# Physics covered: N-body gravity, hyperbolic trajectories,
+#                  orbital mechanics, gravitational slingshot
+# ============================================================
+
+G = 180.0
+
+# ---- Bodies ------------------------------------------------
+
+# The heavier primary star — sits near center, drifts slightly
+# due to mutual pull from the companion
+body star_a {
+    mass = 8000.0
+    pos = (750.0, 450.0)
+    vel = (0.0, 22.0)
+    shape = circle(30.0)
+    restitution = 0.0
+}
+
+# The lighter companion star — orbits the barycenter
+body star_b {
+    mass = 3000.0
+    pos = (950.0, 450.0)
+    vel = (0.0, -58.0)
+    shape = circle(20.0)
+    restitution = 0.0
+}
+
+# Rogue comet — enters fast from the left, slightly off-center
+# Speed is above escape velocity so it will not be captured
+body comet {
+    mass = 1.0
+    pos = (50.0, 530.0)
+    vel = (310.0, -18.0)
+    shape = circle(5.0)
+    restitution = 0.5
+}
+
+# ---- Forces ------------------------------------------------
+
+# Star A pulls Star B (mutual binary orbit)
+force {
+    (p) {
+        (star_a.pos - p.pos) * ((G * star_a.mass * p.mass) / (mag(star_a.pos - p.pos) ^ 3.0))
+    }
+    targets = (star_b)
+}
+
+# Star B pulls Star A (Newton's third law)
+force {
+    (p) {
+        (star_b.pos - p.pos) * ((G * star_b.mass * p.mass) / (mag(star_b.pos - p.pos) ^ 3.0))
+    }
+    targets = (star_a)
+}
+
+# Both stars pull the comet (combined slingshot effect)
+force {
+    (p) {
+        (star_a.pos - p.pos) * ((G * star_a.mass * p.mass) / (mag(star_a.pos - p.pos) ^ 3.0))
+    }
+    targets = (comet)
+}
+
+force {
+    (p) {
+        (star_b.pos - p.pos) * ((G * star_b.mass * p.mass) / (mag(star_b.pos - p.pos) ^ 3.0))
+    }
+    targets = (comet)
+}
+
+# Comet pulls the stars back (negligible, but physically correct)
+force {
+    (p) {
+        (comet.pos - p.pos) * ((G * comet.mass * p.mass) / (mag(comet.pos - p.pos) ^ 3.0))
+    }
+    targets = (star_a, star_b)
+}
+
+# ---- Simulation --------------------------------------------
+
+run {
+    steps = 120000.0
+    dt = 0.016
+}
+

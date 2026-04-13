@@ -1,0 +1,147 @@
+900.0 600.0
+
+# ============================================================
+#  TEST : Bat Strike — impulse() and oncollision Chain
+# ============================================================
+# A stationary ball is struck by an impulse at a specific time
+# (simulating a bat swing), launches into a set of target pins,
+# and knocks them over in a chain reaction.
+#
+# Expected: ball sits still, then at t=0.5 gets a sharp rightward
+# kick. It rolls into the pins, each oncollision fires, pins
+# scatter. "knocked" count increases each step.
+# ============================================================
+
+impulse_fired = false    # guard: 0 = not fired yet, 1 = fired
+
+body ball {
+    mass        = 2.0
+    pos         = (100.0, 60.0)
+    vel         = (0.0, 0.0)
+    shape       = circle(18.0)
+    restitution = 0.7
+    tags        = ("ball")
+}
+
+body pin1 {
+    mass        = 0.8
+    pos         = (500.0, 52.0)
+    vel         = (0.0, 0.0)
+    shape       = circle(10.0)
+    restitution = 0.9
+    tags        = ("pin")
+    knocked     = false
+}
+
+body pin2 {
+    mass        = 0.8
+    pos         = (560.0, 52.0)
+    vel         = (0.0, 0.0)
+    shape       = circle(10.0)
+    restitution = 0.9
+    tags        = ("pin")
+    knocked     = false
+}
+
+body pin3 {
+    mass        = 0.8
+    pos         = (620.0, 52.0)
+    vel         = (0.0, 0.0)
+    shape       = circle(10.0)
+    restitution = 0.9
+    tags        = ("pin")
+    knocked     = false
+}
+
+body pin4 {
+    mass        = 0.8
+    pos         = (530.0, 80.0)
+    vel         = (0.0, 0.0)
+    shape       = circle(10.0)
+    restitution = 0.9
+    tags        = ("pin")
+    knocked     = false
+}
+
+body pin5 {
+    mass        = 0.8
+    pos         = (590.0, 80.0)
+    vel         = (0.0, 0.0)
+    shape       = circle(10.0)
+    restitution = 0.9
+    tags        = ("pin")
+    knocked     = false
+}
+
+# Static floor
+body floor {
+    pos   = (450.0, 20.0)
+    shape = box(900.0, 30.0)
+}
+
+# Static back wall (stops pins flying too far)
+body backwall {
+    pos   = (880.0, 300.0)
+    shape = box(20.0, 600.0)
+}
+
+# Gravity — acts on ball and all pins
+force {
+    (b) { (0.0, -9.8 * b.mass) }
+    target_tags = ("ball")
+}
+
+force {
+    (b) { (0.0, -9.8 * b.mass) }
+    target_tags = ("pin")
+}
+
+run {
+    steps = 7000.0
+    dt    = 0.016
+}
+
+# Fire the impulse exactly once at t ≈ 0.5s
+if time > 0.5 and not impulse_fired {
+    impulse(ball, (900.0, 60.0))
+    impulse_fired = true
+    print("BAT STRIKE at t =", time, "ball force was:", ball.force)
+}
+
+# Mark pins as knocked when hit
+oncollision(ball, pin1) {
+    if not pin1.knocked {
+        pin1.knocked = true
+        print("pin1 down! vel:", pin1.vel)
+    }
+}
+
+oncollision(ball, pin2) {
+    if not pin2.knocked {
+        pin2.knocked = true
+        print("pin2 down! vel:", pin2.vel)
+    }
+}
+
+oncollision(ball, pin3) {
+    if not pin3.knocked {
+        pin3.knocked = true
+        print("pin3 down! vel:", pin3.vel)
+    }
+}
+
+oncollision(ball, pin4) {
+    if not pin4.knocked {
+        pin4.knocked = true
+        print("pin4 down! vel:", pin4.vel)
+    }
+}
+
+oncollision(ball, pin5) {
+    if not pin5.knocked {
+        pin5.knocked = true
+        print("pin5 down! vel:", pin5.vel)
+    }
+}
+
+
