@@ -778,7 +778,7 @@ The study confirmed that **8 of 10 users** identified Teaching & Education as Ph
 ## Team Contributions
 
 ### [Palaksh Goyal](https://github.com/Palaksh100) — Roll No: 24CS10116
-Led the design and implementation of the core components of the DSL. Designed the AST structure and implemented the expression parser along with comprehensive unit tests. Developed the AST printer for debugging and visualization. Implemented full collision handling logic and developed the full type checking system, later also including support for shapes, forces, acceleration, tags, and custom properties. Redesigned the `oncollision` feature, added checker unit tests, set up GitHub Actions for automated testing, and fixed numerous critical bugs across the system.
+Served as team lead while contributing extensively to core system design and implementation. Developed key components including the AST structure and expression parser with unit tests. Fully designed the type checking system, later extended it to support shapes, forces, acceleration, tags, and custom properties. Implemented collision handling, redesigned the oncollision feature, and introduced randomized body colours. Reviewed implementations, ensured codebase consistency, set up GitHub Actions for testing, and resolved a large number of critical bugs across files.
 
 Contribution: 25%
 
