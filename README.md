@@ -1,4 +1,4 @@
-# PhySim — A Domain-Specific Language for 2D Physics Simulation
+# PhySim — A Domain-Specific Language for 2D Physics Simulation ( Made by Group 28 )
 
 > **Write physics. See it move.**
 > PhySim is a purpose-built DSL that lets you describe rigid bodies, forces, and collision behaviour in a clean, readable syntax — then compiles it down to a live, animated Python/Pygame simulation.
