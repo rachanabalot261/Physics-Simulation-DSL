@@ -8,6 +8,8 @@
 ## Table of Contents
 
 - [Overview](#overview)
+- [Motivation](#motivation)
+- [Target Users](#target-users)
 - [Architecture](#architecture)
 - [Language Reference](#language-reference)
   - [Program Structure](#program-structure)
@@ -37,6 +39,39 @@ PhySim gives you a declarative way to specify a physics world. Instead of writin
 - A static type checker and semantic analyser that catches errors *before* the simulation runs
 - Direct transpilation to clean, runnable Python + Pygame code
 - A real-time animated visualisation window
+
+---
+
+## Motivation
+
+Traditional tools for building physics simulations—such as general-purpose programming languages or game engines—often require:
+
+- Extensive setup (worlds, bodies, loops, etc.)
+- Manual updates of physical properties (position, velocity, forces)
+- Boilerplate-heavy code that obscures core physics logic
+
+This DSL addresses these challenges by:
+
+- Reducing setup and boilerplate — simulations can be written in just a few lines  
+- Abstracting physics updates — no need to manually update motion step-by-step  
+- Providing domain-level constructs — write directly in terms of bodies, forces, and motion  
+
+The goal is to make simulations closer to how physics is conceptually understood, rather than how it is implemented in code.
+
+---
+
+## Target Users
+
+This DSL is designed for:
+
+- **Students & Educators**  
+  Quickly create and visualize physics simulations without heavy programming overhead  
+
+- **Researchers & Prototypers**  
+  Rapidly test ideas and experiment with physical systems  
+
+- **Game / Engine Developers**  
+  Define custom physics behaviors using a high-level, expressive syntax  
 
 ---
 
