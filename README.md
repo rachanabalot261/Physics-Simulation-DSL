@@ -788,7 +788,7 @@ Contribution: 25%
 ---
 
 ### [Mayank Singh](https://github.com/Mayank-Singh5) — Roll No: 24CS10045
-Led contributions across core DSL components, including static analysis, parser & AST, lexer, and code generation. Strengthened the checker system to improve program correctness, enhanced parsing and tokenization for better language support, and refined code generation to ensure reliable execution. Contributed to simulation logic with collision handling and transformations, introduced a time-handling feature (dt, time), and improved overall runtime stability through diagnostics and critical bug fixes across the system
+Led the design and implementation of the static analysis system from scratch, establishing a strong foundation for program correctness. Completed and extended a partially implemented tokenizer, and introduced vector arithmetic. Strengthened assignment handling and implemented versatile features across static analysis and code generation, including collision handling, impulse mechanics, and iteration over bodies. Introduced a time-handling feature (dt, time) for more versatile simulations, and improved runtime stability through diagnostics and critical bug fixes
 
 Contribution: 25%
 
