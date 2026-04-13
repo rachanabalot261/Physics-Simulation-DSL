@@ -427,9 +427,91 @@ The code generator traverses the AST and emits a single self-contained Python fi
 - OCaml (≥ 4.12) with `dune`
 - Python 3 with `pygame` installed
 
+#### Installing OCaml and dune
+
+**macOS**
+
+Install via [Homebrew](https://brew.sh):
+
+```bash
+brew install opam
+opam init
+eval $(opam env)
+opam install dune
+```
+
+**Linux (Ubuntu / Debian)**
+
+```bash
+sudo apt update
+sudo apt install opam -y
+opam init
+eval $(opam env)
+opam install dune
+```
+
+**Windows (WSL)** — see the Windows Setup Guide below. Install OCaml and dune inside WSL following the Linux steps above.
+
+#### Installing pygame
+
+**macOS / Linux**
+
 ```bash
 pip install pygame
 ```
+
+**Windows** — PhySim runs inside WSL. See the Windows Setup Guide below.
+
+---
+
+## Windows Setup Guide
+
+### Step 1 — Install WSL (Ubuntu)
+
+Open **PowerShell as Administrator** (right-click the Start menu → *Windows PowerShell (Admin)*) and run:
+
+```powershell
+wsl --install
+```
+
+This installs WSL 2 and Ubuntu automatically. When it finishes, **restart your computer**.
+
+After restarting, Ubuntu will launch and ask you to create a Linux username and password. These don't need to match your Windows credentials.
+
+> If you already have WSL installed, run `wsl --status` in PowerShell to confirm you're on WSL 2. If not, run `wsl --set-default-version 2`.
+
+### Step 2 — Install dependencies inside WSL
+
+Open the **Ubuntu** app from the Start menu. Inside the Ubuntu terminal, run:
+
+```bash
+sudo apt update
+sudo apt install python3 python3-pip opam -y
+opam init
+eval $(opam env)
+opam install dune
+pip3 install pygame
+```
+
+Verify everything installed correctly:
+
+```bash
+python3 --version   # Python 3.x.x
+ocaml --version     # The OCaml toplevel, version 4.x.x
+dune --version      # x.x.x
+```
+
+---
+
+### Build
+
+Navigate into the project folder first:
+
+```bash
+cd my-dsl
+```
+
+All commands below must be run from inside this folder.
 
 ### Build
 
