@@ -734,6 +734,37 @@ https://github.com/user-attachments/assets/f516ee13-79cb-42b3-9854-d92a5dbcd9c5
 ```
 
 ---
+## 📊 User Evaluation & Empirical Results
+
+[cite_start]To validate the core design hypotheses of **PhySim**, a formal user evaluation study was conducted with a cohort of 10 participants at **IIT Kharagpur**[cite: 11]. [cite_start]The cohort consisted of a mix of Computer Science students and domain-adjacent hobbyists, ranging from complete beginners to intermediate developers[cite: 10, 14].
+
+
+
+### **Key Performance Metrics**
+* [cite_start]**Rapid Intuitiveness:** 70% of participants understood PhySim's syntax within 60 seconds with zero prior instruction[cite: 3].
+* [cite_start]**Zero Failure Rate:** 100% of participants successfully comprehended the simulation logic, with no users failing to understand the program after a few minutes of reading[cite: 46].
+* [cite_start]**Superior Readability:** The DSL achieved an average **Readability Score of 4.6/5.0**, rated more readable than Python and Java by all participants[cite: 49, 50].
+* [cite_start]**Complexity Reduction:** Users reported a **4.3/5.0 for Complexity Reduction**, noting a significant decrease in setup and boilerplate overhead compared to general-purpose tools[cite: 51, 54, 55].
+
+### **Study Methodology**
+[cite_start]The evaluation utilized a three-phase protocol to test raw intuitiveness, productivity, and learnability[cite: 15]:
+1. [cite_start]**Cold Reading:** Participants read a PhySim program with zero explanation to test raw language intuitiveness[cite: 19, 20].
+2. [cite_start]**Authoring Task:** Participants wrote an original simulation from scratch to test productivity and learnability[cite: 21, 22].
+3. [cite_start]**Structured Survey:** A 9-question questionnaire covering readability, error feedback, complexity, and use-case fit[cite: 23, 24].
+
+### **Design Response & v2.0 Roadmap**
+[cite_start]The study confirmed that **8 of 10 users** identified Teaching & Education as PhySim's highest-value application[cite: 40]. [cite_start]Based on qualitative feedback, the following roadmap has been established for version 2.0[cite: 56]:
+
+| Feature | Status | Justification |
+| :--- | :--- | :--- |
+| **Rotation / Spinning Bodies** | ✅ Prioritised | [cite_start]High demand; technically feasible in current architecture[cite: 59, 60]. |
+| **Body Grouping & Iteration** | ✅ Prioritised | [cite_start]Enables complex scene composition and batch control[cite: 61, 62]. |
+| **Coulombic Force** | ❌ Out of Scope | [cite_start]Requires a charge model outside the current physics scope[cite: 64, 66]. |
+| **Live Runtime Input** | ❌ Out of Scope | [cite_start]Contradicts the declarative, compile-time language model[cite: 67, 68]. |
+
+[cite_start]**Overall User Rating: 4.4 / 5.0** [cite: 41, 42]
+
+---
 
 ## Team Contributions
 
