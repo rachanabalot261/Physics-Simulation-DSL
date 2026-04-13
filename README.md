@@ -522,8 +522,10 @@ dune build
 
 ### Run
 
+Create a .phys file and write a program
+
 ```bash
-dune exec bin/main.exe examples/gravity.phys
+dune exec bin/main.exe < file_location/file_name.phys >
 ```
 
 ### Run Tests
