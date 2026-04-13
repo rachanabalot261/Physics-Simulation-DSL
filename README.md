@@ -24,6 +24,7 @@
 - [Getting Started](#getting-started)
 - [Example Programs](#example-programs)
 - [Project Structure](#project-structure)
+- [User Evaluation & Impact](#user-evaluation-&-impact)
 - [Team Contributions](#team-contributions)
 
 ---
