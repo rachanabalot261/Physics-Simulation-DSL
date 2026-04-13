@@ -427,7 +427,7 @@ The code generator traverses the AST and emits a single self-contained Python fi
 ### Prerequisites
 
 - OCaml (≥ 4.12) with `dune`
-- Python 3 with `pygame` installed
+- Python 3 (`pygame` required; virtual environment recommended)
 
 #### Installing OCaml and dune
 
@@ -487,12 +487,17 @@ After restarting, Ubuntu will launch and ask you to create a Linux username and 
 Open the **Ubuntu** app from the Start menu. Inside the Ubuntu terminal, run:
 
 ```bash
-sudo apt update
-sudo apt install python3 python3-pip opam -y
+sudo apt install python3 python3-pip python3-venv opam -y
+
+# Recommended in WSL
+python3 -m venv venv
+source venv/bin/activate
+
+pip install pygame
+
 opam init
 eval $(opam env)
 opam install dune
-pip3 install pygame
 ```
 
 Verify everything installed correctly:
@@ -502,6 +507,9 @@ python3 --version   # Python 3.x.x
 ocaml --version     # The OCaml toplevel, version 4.x.x
 dune --version      # x.x.x
 ```
+
+> Note:
+> Using a virtual environment is optional on macOS/Linux but strongly recommended on WSL to avoid installation issues with pygame.
 
 ---
 
@@ -526,7 +534,7 @@ dune build
 Create a .phys file and write a program
 
 ```bash
-dune exec bin/main.exe < file_location/file_name.phys >
+dune exec bin/main.exe  <file-location/file-name.phys>
 ```
 
 ### Run Tests
@@ -541,12 +549,7 @@ Sample input files are available in the `examples/` folder. You can run the prog
 
 ```bash
 # Run with a specific example file
-dune exec ./bin/main.exe -- examples/sample1.txt
-
-# Or loop through all examples
-for f in examples/*; do
-  echo "=== $f ==="; dune exec ./bin/main.exe -- "$f"
-done
+dune exec bin/main.exe examples/<file-name.phys>
 ```
 
 ---
@@ -778,7 +781,7 @@ The study confirmed that **8 of 10 users** identified Teaching & Education as Ph
 ## Team Contributions
 
 ### [Palaksh Goyal](https://github.com/Palaksh100) — Roll No: 24CS10116
-Served as team lead while contributing extensively to core system design and implementation. Developed key components including the AST structure and expression parser with unit tests. Fully designed the type checking system, later extended it to support shapes, forces, acceleration, tags, and custom properties. Implemented collision handling, redesigned the oncollision feature, and introduced randomized body colours. Reviewed implementations, ensured codebase consistency, set up GitHub Actions for testing, and resolved a large number of critical bugs across files.
+Served as team lead while contributing extensively to core system design and implementation. Developed key components including the AST structure and expression parser with unit tests. Fully designed the type checking system, later extended it to support shapes, forces, acceleration, tags, and custom properties. Implemented collision handling, redesigned the oncollision feature, and introduced randomized body colours. Reviewed implementations, ensured codebase consistency, set up GitHub Actions for testing, and resolved a large number of critical bugs across all files.
 
 Contribution: 25%
 
