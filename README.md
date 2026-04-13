@@ -780,21 +780,25 @@ The study confirmed that **8 of 10 users** identified Teaching & Education as Ph
 ### [Palaksh Goyal](https://github.com/Palaksh100) — Roll No: 24CS10116
 Led the design and implementation of the core components of the DSL. Designed the AST structure and implemented the expression parser along with comprehensive unit tests. Developed the AST printer for debugging and visualization. Implemented full collision handling logic and developed the full type checking system, later also including support for shapes, forces, acceleration, tags, and custom properties. Redesigned the `oncollision` feature, added checker unit tests, set up GitHub Actions for automated testing, and fixed numerous critical bugs across the system.
 
+Contribution: 25%
 ---
 
 ### [Mayank Singh](https://github.com/Mayank-Singh5) — Roll No: 24CS10045
 Led contributions across core DSL components, including static analysis, parser & AST, lexer, and code generation. Strengthened the checker system to improve program correctness, enhanced parsing and tokenization for better language support, and refined code generation to ensure reliable execution. Contributed to simulation logic with collision handling and transformations, introduced a time-handling feature (dt, time), and improved overall runtime stability through diagnostics and critical bug fixes across the system
 
+Contribution: 25%
 ---
 
 ### [Rachana Balot](https://github.com/rachanabalot261) — Roll No: 24CS10048
 Led the design and implementation of the core DSL pipeline, including the development of the AST structure, the recursive-descent expression parser, and the Python-based collision handling logic. Work involved significantly enhancing the type-checking system to support shapes, tags, and custom properties, alongside establishing an automated GitHub Actions CI pipeline. Contributions extended to high-level project deliverables, including designing the technical presentation, authoring the comprehensive user manual, and drafting the repository’s README.
 
+Contribution: 25%
 ---
 
 ### [Bhargav Sai Raj](https://github.com/bhargavsairajsanke) — Roll No: 24CS10030
 Designed and implemented a robust tokenizer from scratch and expanded the core parser to support several new syntax features and complex expressions. I resolved critical bugs within the semantic checker and parsing modules to ensure stable scope resolution and accurate code generation. Additionally, I developed a comprehensive suite of unit tests to verify the integrity of the updated compiler architecture and maintain high reliability across all simulation edge cases in parser.
 
+Contribution: 25%
 ---
 
 ## Design Notes
