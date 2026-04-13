@@ -738,7 +738,17 @@ https://github.com/user-attachments/assets/f516ee13-79cb-42b3-9854-d92a5dbcd9c5
 
 To validate the core design hypotheses of **PhySim**, a formal user evaluation study was conducted with a cohort of 10 participants at **IIT Kharagpur**. The cohort consisted of a mix of Computer Science students and domain-adjacent hobbyists, ranging from complete beginners to intermediate developers.
 
-
+### **Questions Asked**
+1. What best describes your programming experience?
+2. After seeing a PhySim program for the first time, how quickly did you understand what it was simulating?
+3. How natural and readable did you find the PhySim syntax compared to writing the same simulation in a general-purpose language like Python or Java? Give rating.
+4. Which features of PhySim did you find most valuable for expressing physics simulations?
+5. When you made a mistake in a PhySim program, how useful was the error message in helping you fix it?
+6. How long do you think it would take a student with basic programming knowledge to write their first working simulation in PhySim from scratch?
+7. How much did PhySim reduce the complexity of expressing a physics simulation compared to doing it in a general-purpose language? Give rating.
+8. Where do you think PhySim would be most valuable if developed further ?
+9. What is the one feature or capability that you felt was most missing from PhySim that would have made your simulation significantly easier or more powerful to write?
+10. Overall, how would you rate PhySim as a domain-specific language for physics simulation?
 
 ### **Key Performance Metrics**
 * **Rapid Intuitiveness:** 70% of participants understood PhySim's syntax within 60 seconds with zero prior instruction.
@@ -750,16 +760,17 @@ To validate the core design hypotheses of **PhySim**, a formal user evaluation s
 The evaluation utilized a three-phase protocol to test raw intuitiveness, productivity, and learnability:
 1. **Cold Reading:** Participants read a PhySim program with zero explanation to test raw language intuitiveness.
 2. **Authoring Task:** Participants wrote an original simulation from scratch to test productivity and learnability.
-3. **Structured Survey:** A 9-question questionnaire covering readability, error feedback, complexity, and use-case fit.
+3. **Structured Survey:** A 10-question questionnaire covering readability, error feedback, complexity, and use-case fit.
 
 ### **Design Response & v2.0 Roadmap**
 The study confirmed that **8 of 10 users** identified Teaching & Education as PhySim's highest-value application. Based on qualitative feedback, the following roadmap has been established for version 2.0:
 
 | Feature | Status | Justification |
 | :--- | :--- | :--- |
-| **Rotation / Spinning Bodies** | ✅ Prioritised | High demand; technically feasible in current architecture. |
+| **Custom body properties** | ✅ Prioritised | High demand; useful for many simulations. |
 | **Body Grouping & Iteration** | ✅ Prioritised | Enables complex scene composition and batch control. |
-| **Coulombic Force** | ❌ Out of Scope | Requires a charge model outside the current physics scope. |
+| **Improvement in Error Messages** | ✅ Prioritised | Important for user to quickly debug the program. |
+| **Rotation/Spinning Bodies** | ❌ Out of Scope | Requires things beyond the current DSL scope. |
 | **Live Runtime Input** | ❌ Out of Scope | Contradicts the declarative, compile-time language model. |
 
 **Overall User Rating: 4.4 / 5.0**
@@ -767,7 +778,7 @@ The study confirmed that **8 of 10 users** identified Teaching & Education as Ph
 ## Team Contributions
 
 ### [Palaksh Goyal](https://github.com/Palaksh100) — Roll No: 24CS10116
-Led the design and implementation of the core components of the DSL. Designed the AST structure and implemented the expression parser along with comprehensive unit tests. Developed the AST printer for debugging and visualization. Implemented full collision handling logic and significantly enhanced the type checking system, including support for shapes, forces, acceleration, tags, and custom properties. Redesigned the `oncollision` feature, added checker unit tests, set up GitHub Actions for automated testing, and fixed numerous critical bugs across the system.
+Led the design and implementation of the core components of the DSL. Designed the AST structure and implemented the expression parser along with comprehensive unit tests. Developed the AST printer for debugging and visualization. Implemented full collision handling logic and developed the full type checking system, later also including support for shapes, forces, acceleration, tags, and custom properties. Redesigned the `oncollision` feature, added checker unit tests, set up GitHub Actions for automated testing, and fixed numerous critical bugs across the system.
 
 ---
 
