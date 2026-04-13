@@ -522,8 +522,7 @@ dune build
 ### Run
 
 ```bash
-dune exec physim < examples/gravity.phys
-python generated/output.py
+dune exec bin/main.exe examples/gravity.phys
 ```
 
 ### Run Tests
