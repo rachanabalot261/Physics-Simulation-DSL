@@ -777,7 +777,7 @@ Led contributions across core DSL components, including static analysis, parser 
 ---
 
 ### [Rachana Balot](https://github.com/rachanabalot261) — Roll No: 24CS10048
-abcd
+Led the design and implementation of the core DSL pipeline, including the development of the AST structure, the recursive-descent expression parser, and the Python-based collision handling logic. Work involved significantly enhancing the type-checking system to support shapes, tags, and custom properties, alongside establishing an automated GitHub Actions CI pipeline. Contributions extended to high-level project deliverables, including designing the technical presentation, authoring the comprehensive user manual, and drafting the repository’s README.
 
 ---
 
