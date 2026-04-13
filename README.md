@@ -529,7 +529,21 @@ dune exec bin/main.exe examples/gravity.phys
 ### Run Tests
 
 ```bash
-dune test
+dune runtest
+```
+
+### Try Sample Inputs
+
+Sample input files are available in the `examples/` folder. You can run the program against any of them:
+
+```bash
+# Run with a specific example file
+dune exec ./bin/main.exe -- examples/sample1.txt
+
+# Or loop through all examples
+for f in examples/*; do
+  echo "=== $f ==="; dune exec ./bin/main.exe -- "$f"
+done
 ```
 
 ---
