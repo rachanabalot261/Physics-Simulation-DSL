@@ -1,4 +1,4 @@
-# PhySim — A Domain-Specific Language for 2D Physics Simulation ( Made by Group 28 )
+# PhySim — A Domain-Specific Language for 2D Physics Simulation
 
 > **Write physics. See it move.**
 > PhySim is a purpose-built DSL that lets you describe rigid bodies, forces, and collision behaviour in a clean, readable syntax — then compiles it down to a live, animated Python/Pygame simulation.
@@ -24,7 +24,7 @@
 - [Getting Started](#getting-started)
 - [Example Programs](#example-programs)
 - [Project Structure](#project-structure)
-- [Team Contributors](#team-contributors)
+- [Team Contributions](#team-contributions)
 
 ---
 
@@ -540,7 +540,12 @@ Sample input files are available in the `examples/` folder. You can run the prog
 
 ```bash
 # Run with a specific example file
-dune exec ./bin/main.exe examples/< filename.phys >
+dune exec ./bin/main.exe -- examples/sample1.txt
+
+# Or loop through all examples
+for f in examples/*; do
+  echo "=== $f ==="; dune exec ./bin/main.exe -- "$f"
+done
 ```
 
 ---
@@ -729,7 +734,7 @@ https://github.com/user-attachments/assets/f516ee13-79cb-42b3-9854-d92a5dbcd9c5
 
 ---
 
-## Team Contributors
+## Team Contributions
 
 ### [Palaksh Goyal](https://github.com/Palaksh100) — Roll No: 24CS10116
 Led the design and implementation of the core components of the DSL. Designed the AST structure and implemented the expression parser along with comprehensive unit tests. Developed the AST printer for debugging and visualization. Implemented full collision handling logic and significantly enhanced the type checking system, including support for shapes, forces, acceleration, tags, and custom properties. Redesigned the `oncollision` feature, added checker unit tests, set up GitHub Actions for automated testing, and fixed numerous critical bugs across the system.
@@ -737,7 +742,7 @@ Led the design and implementation of the core components of the DSL. Designed th
 ---
 
 ### [Mayank Singh](https://github.com/Mayank-Singh5) — Roll No: 24CS10045
-abcd
+Led contributions across core DSL components, including static analysis, parser & AST, lexer, and code generation. Strengthened the checker system to improve program correctness, enhanced parsing and tokenization for better language support, and refined code generation to ensure reliable execution. Contributed to simulation logic with collision handling and transformations, introduced a time-handling feature (dt, time), and improved overall runtime stability through diagnostics and critical bug fixes across the system
 
 ---
 
