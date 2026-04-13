@@ -448,6 +448,10 @@ run {
 }
 ```
 
+## Demo
+
+https://github.com/user-attachments/assets/a06a875c-2333-45cf-9f4f-cd97df1e6161
+
 ### Conditional Thrust (Rocket)
 
 ```
@@ -472,7 +476,11 @@ run {
 }
 ```
 
-### Two-Ball Elastic Collision
+## Demo
+
+https://github.com/user-attachments/assets/f1e83b1d-dd9c-42db-8ee3-d1bee237f5cb
+
+### Solar System
 
 ```
 800.0 600.0
@@ -502,8 +510,98 @@ run {
     dt    = 0.016
 }
 ```
+1500.0 800.0
+
+G = 200.0
+
+body sun {
+    mass = 10000.0
+    pos = (600.0, 400.0)
+    vel = (0.0, 0.0)
+    shape = circle(35.0)
+    restitution = 0.0
+}
+
+body mercury {
+    mass = 5.0
+    pos = (680.0, 400.0)
+    vel = (0.0, 158.11)
+    shape = circle(3.0)
+}
+
+body venus {
+    mass = 80.0
+    pos = (750.0, 400.0)
+    vel = (0.0, 115.47)
+    shape = circle(6.0)
+}
+
+body earth {
+    mass = 100.0
+    pos = (850.0, 400.0)
+    vel = (0.0, 89.44)
+    shape = circle(7.0)
+}
+
+body moon {
+    mass = 1.2
+    pos = (865.0, 400.0)
+    vel = (0.0, 125.95) # Earth's velocity + Moon's relative orbital velocity
+    shape = circle(2.0)
+}
+
+body mars {
+    mass = 10.0
+    pos = (950.0, 400.0)
+    vel = (0.0, 75.59)
+    shape = circle(4.5)
+}
+
+body jupiter {
+    mass = 318.0
+    pos = (1150.0, 400.0)
+    vel = (0.0, 60.30)
+    shape = circle(16.0)
+}
+
+body saturn {
+    mass = 95.0
+    pos = (1350.0, 400.0)
+    vel = (0.0, 51.64)
+    shape = circle(13.0)
+}
+
+force {
+    (p) {
+        (sun.pos - p.pos) * ((G * sun.mass * p.mass) / (mag(sun.pos - p.pos) ^ 3.0))
+    }
+    targets = (mercury, venus, earth, moon, mars, jupiter, saturn)
+}
+
+force {
+    (p) {
+        (earth.pos - p.pos) * ((G * earth.mass * p.mass) / (mag(earth.pos - p.pos) ^ 3.0))
+    }
+    targets = (moon)
+}
+
+force {
+    (p) {
+        (moon.pos - p.pos) * ((G * moon.mass * p.mass) / (mag(moon.pos - p.pos) ^ 3.0))
+    }
+    targets = (earth)
+}
+
+run {
+    steps = 200000.0
+    dt = 0.016
+}
 
 ---
+
+## Demo
+
+https://github.com/user-attachments/assets/f516ee13-79cb-42b3-9854-d92a5dbcd9c5
 
 ## Project Structure
 
