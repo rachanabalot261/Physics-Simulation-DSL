@@ -614,33 +614,6 @@ https://github.com/user-attachments/assets/f1e83b1d-dd9c-42db-8ee3-d1bee237f5cb
 ### Solar System
 
 ```
-800.0 600.0
-
-body ball1 {
-    mass        = 1.0
-    pos         = (100.0, 300.0)
-    vel         = (80.0, 0.0)
-    shape       = circle(20.0)
-    restitution = 1.0
-}
-
-body ball2 {
-    mass        = 1.0
-    pos         = (700.0, 300.0)
-    vel         = (0.0, 0.0)
-    shape       = circle(20.0)
-    restitution = 1.0
-}
-
-force {
-    (b) { (0.0, -9.8 * b.mass) }
-}
-
-run {
-    steps = 3000.0
-    dt    = 0.016
-}
-```
 1500.0 800.0
 
 G = 200.0
@@ -728,7 +701,8 @@ run {
     dt = 0.016
 }
 
----
+```
+
 
 ## Demo
 
