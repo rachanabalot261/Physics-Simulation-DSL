@@ -782,7 +782,7 @@ abcd
 ---
 
 ### [Bhargav Sai Raj](https://github.com/bhargavsairajsanke) — Roll No: 24CS10030
-abcd
+Designed and implemented a robust tokenizer from scratch and expanded the core parser to support several new syntax features and complex expressions. I resolved critical bugs within the semantic checker and parsing modules to ensure stable scope resolution and accurate code generation. Additionally, I developed a comprehensive suite of unit tests to verify the integrity of the updated compiler architecture and maintain high reliability across all simulation edge cases in parser.
 
 ---
 
