@@ -24,6 +24,7 @@
 - [Getting Started](#getting-started)
 - [Example Programs](#example-programs)
 - [Project Structure](#project-structure)
+- [Team Contributions](#team-contributions)
 
 ---
 
@@ -740,6 +741,28 @@ https://github.com/user-attachments/assets/f516ee13-79cb-42b3-9854-d92a5dbcd9c5
 │   └── ...              # Example .phys programs
 └── dune-project
 ```
+
+---
+
+## Team Contributions
+
+### [Palaksh Goyal](https://github.com/Palaksh100) — Roll No: 24CS10116
+Led the design and implementation of the core components of the DSL. Designed the AST structure and implemented the expression parser along with comprehensive unit tests. Developed the AST printer for debugging and visualization. Implemented full collision handling logic and significantly enhanced the type checking system, including support for shapes, forces, acceleration, tags, and custom properties. Redesigned the `oncollision` feature, added checker unit tests, set up GitHub Actions for automated testing, and fixed numerous critical bugs across the system.
+
+---
+
+### [Mayank Singh](https://github.com/Mayank-Singh5) — Roll No: 24CS10045
+abcd
+
+---
+
+### [Rachana Balot](https://github.com/rachanabalot261) — Roll No: 24CS10048
+abcd
+
+---
+
+### [Bhargav Sai Raj](https://github.com/bhargavsairajsanke) — Roll No: 24CS10030
+abcd
 
 ---
 
