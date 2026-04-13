@@ -26,7 +26,9 @@
 - [Project Structure](#project-structure)
 - [User Evaluation & Impact](#user-evaluation-&-impact)
 - [Team Contributions](#team-contributions)
-
+- [Project Demo](#project-demo)
+- [Design Notes](#design-notes)
+  
 ---
 
 ## Overview
@@ -781,7 +783,7 @@ The study confirmed that **8 of 10 users** identified Teaching & Education as Ph
 ## Team Contributions
 
 ### [Palaksh Goyal](https://github.com/Palaksh100) — Roll No: 24CS10116
-Served as team lead while contributing extensively to core system design and implementation. Developed key components including the AST structure and expression parser with unit tests. Fully designed the type checking system, later extended it to support shapes, forces, acceleration, tags, and custom properties. Implemented collision handling, redesigned the oncollision feature, and introduced randomized body colours. Reviewed implementations, ensured codebase consistency, set up GitHub Actions for testing, and resolved a large number of critical bugs across all files.
+Served as team lead while contributing extensively to core system design and implementation. Developed key components including the AST structure, AST printer, and expression parser. Fully designed the type checking system, later extended DSL to support shapes, forces, acceleration, tags, and custom properties. Implemented collision response, redesigned the oncollision feature, and introduced randomized body colours. Improved error messages and contributed to checker, parser, and tokenizer unit tests. Reviewed implementations, ensured codebase consistency, set up GitHub Actions for testing, and resolved a large number of critical bugs across all files.
 
 Contribution: 25%
 
@@ -805,6 +807,12 @@ Contribution: 25%
 Designed and implemented a robust tokenizer from scratch and expanded the core parser to support several new syntax features and complex expressions. I resolved critical bugs within the semantic checker and parsing modules to ensure stable scope resolution and accurate code generation. Additionally, I developed a comprehensive suite of unit tests to verify the integrity of the updated compiler architecture and maintain high reliability across all simulation edge cases in parser.
 
 Contribution: 25%
+
+---
+
+## Project Demo
+
+Unlisted Youtube Video link: 
 
 ---
 
