@@ -734,7 +734,7 @@ https://github.com/user-attachments/assets/f516ee13-79cb-42b3-9854-d92a5dbcd9c5
 ```
 
 ---
-## 📊 User Evaluation & Empirical Results
+## User Evaluation & Empirical Results
 
 To validate the core design hypotheses of **PhySim**, a formal user evaluation study was conducted with a cohort of 10 participants at **IIT Kharagpur**. The cohort consisted of a mix of Computer Science students and domain-adjacent hobbyists, ranging from complete beginners to intermediate developers.
 
@@ -763,7 +763,6 @@ The study confirmed that **8 of 10 users** identified Teaching & Education as Ph
 | **Live Runtime Input** | ❌ Out of Scope | Contradicts the declarative, compile-time language model. |
 
 **Overall User Rating: 4.4 / 5.0**
----
 
 ## Team Contributions
 
