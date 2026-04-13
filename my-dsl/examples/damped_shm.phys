@@ -1,7 +1,8 @@
-k = 3.5          # Spring stiffness
+k = 3.5         # Spring stiffness
 damping = 0.4    # Air resistance/friction factor
+natural_length=300
 
-body fix_pnt {
+body fixed {
     pos = (180,490)
     shape = circle(5)
 }
@@ -11,16 +12,15 @@ body weight {
     pos = (600.0, 100.0)
     vel = (0.0, 0.0)
     shape = box(20.0, 20.0)
-    anchor = (400.0, 300.0)  # Custom property acting as the spring's fixed point
+    anchor = fixed.pos  # Custom property acting as the spring's fixed point
 }
 
 force {
     (b) {
-        # 1. Spring pull: (anchor - pos) * k
+        # 1. Spring pull: (anchor - pos-natural_length) * k, unit vector * magnitude
         # 2. Damping: -(vel * damping)
         # 3. Gravity: (0.0, -9.8 * mass)
-        
-        ((b.anchor - b.pos) * k) - (b.vel * damping) + (0.0, -9.8 * b.mass)
+        ((b.anchor - b.pos)/mag(b.anchor - b.pos) * (mag(b.anchor-b.pos)-natural_length) * k) - (b.vel * damping) + (0.0, -9.8 * b.mass)
     }
 }
 
