@@ -812,7 +812,7 @@ Contribution: 25%
 
 ## Project Demo
 
-Unlisted Youtube Video link: 
+Unlisted YouTube Video: [Watch here](https://youtu.be/yP_1JEULKLA?si=QSqiusZZgMKQIJsA)
 
 ---
 
