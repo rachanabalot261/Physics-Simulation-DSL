@@ -540,12 +540,7 @@ Sample input files are available in the `examples/` folder. You can run the prog
 
 ```bash
 # Run with a specific example file
-dune exec ./bin/main.exe -- examples/sample1.txt
-
-# Or loop through all examples
-for f in examples/*; do
-  echo "=== $f ==="; dune exec ./bin/main.exe -- "$f"
-done
+dune exec ./bin/main.exe examples/< filename.phys >
 ```
 
 ---
