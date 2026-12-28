@@ -1,20 +1,38 @@
 open Tokenizer
 open Ast
+open My_utils
 
+(* A syntax error is always about the current token: whoever catches it finds
+   the place in the parser state. *)
 exception ParseError of string
 
-type pstate = { tokens : token array; mutable pos : int }
+type pstate = {
+  tokens : token array;
+  mutable pos : int;
+  mutable depth : int; (* brackets, blocks and prefix operators still open *)
+  mutable in_condition : bool; (* between 'if' and '{' of a statement *)
+  mutable exprs : (expr * Place.t) list; (* where each expression is written *)
+  mutable warnings : (Place.t * string) list;
+}
 
-let make_parser toks = { tokens = Array.of_list toks; pos = 0 }
+let make_parser toks =
+  {
+    tokens = Array.of_list toks;
+    pos = 0;
+    depth = 0;
+    in_condition = false;
+    exprs = [];
+    warnings = [];
+  }
 
 (* look n ahead without consuming; returns EOF if out of bounds *)
 let peek_at ps n =
-  let i = ps.pos + n in
-  if i < Array.length ps.tokens then ps.tokens.(i)
-  else { kind = EOF; text = ""; lit_val = "" }
+  let last = Array.length ps.tokens - 1 in
+  ps.tokens.(min (ps.pos + n) last)
 
 let current ps = peek_at ps 0
 let current_kind ps = (current ps).kind
+let fail msg = raise (ParseError msg)
 
 (* consume and advance; never moves past EOF *)
 let advance ps =
@@ -24,32 +42,16 @@ let advance ps =
 
 let check ps k = current_kind ps = k
 
-let context_snippet ps =
-  let start = max 0 (ps.pos - 2) in
-  let stop = min (Array.length ps.tokens - 1) (ps.pos + 2) in
-
-  let parts =
-    List.init
-      (stop - start + 1)
-      (fun i ->
-        let idx = start + i in
-        let tok = ps.tokens.(idx) in
-        if idx = ps.pos then Printf.sprintf "[>> %s <<]" tok.text else tok.text)
-  in
-  String.concat " " parts
-
 (* consume kind k or raise ParseError *)
 let expect ps k =
   if check ps k then advance ps
   else
-    let t = current ps in
-    let ctx = context_snippet ps in
-    raise
-      (ParseError
-         (Printf.sprintf
-            "Syntax Error: Expected '%s' but found '%s' (text: \"%s\")\n\
-             Context: %s"
-            (kind_to_string k) (kind_to_string t.kind) t.text ctx))
+    fail
+      (Printf.sprintf "Expected '%s' but found %s." (spelling k)
+         (found (current ps)))
+
+let is_keyword t =
+  match t.kind with STRING _ -> false | _ -> List.mem_assoc t.text keywords
 
 let expect_ident ps =
   match current_kind ps with
@@ -58,218 +60,237 @@ let expect_ident ps =
       n
   | _ ->
       let t = current ps in
-      raise
-        (ParseError
-           (Printf.sprintf
-              "Naming Error: Expected a name/identifier here, but got '%s'. \
-               Did you use a reserved keyword as a name?"
-              (kind_to_string t.kind)))
+      let reserved =
+        if is_keyword t then
+          " This word is part of the language and can't be a name."
+        else ""
+      in
+      fail (Printf.sprintf "Expected a name but found %s.%s" (found t) reserved)
 
-let explode s =
-  let rec exp i acc = if i < 0 then acc else exp (i - 1) (s.[i] :: acc) in
-  exp (String.length s - 1) []
+(* the word behind a dot; it may be a keyword (vel, pos, etc.) *)
+let expect_field ps =
+  let t = current ps in
+  match t.kind with
+  | IDENT _ -> (advance ps).text
+  | _ when is_keyword t -> (advance ps).text
+  | _ ->
+      fail
+        (Printf.sprintf
+           "Expected a field (such as pos) or a property after '.', but found \
+            %s."
+           (found t))
+
+(* Parse one level deeper. The limit keeps the stack small, here and later in
+   Python, which allows 200 nested brackets and 20 nested loops. *)
+let deeper ps limit parse =
+  if ps.depth >= limit then fail "This is nested too deeply.";
+  ps.depth <- ps.depth + 1;
+  let result = parse ps in
+  ps.depth <- ps.depth - 1;
+  result
+
+let max_expr_depth = 90
+let max_block_depth = 15
+
+(* Remember that [e] is written from the token [first] up to the last token
+   read, or only where it starts if it fills several lines. *)
+let mark ps first e =
+  let a = first.place and b = ps.tokens.(ps.pos - 1).place in
+  let len = if a.line = b.line then b.col + b.len - a.col else a.len in
+  ps.exprs <- (e, { a with len }) :: ps.exprs;
+  e
 
 (* --------------------------------------------------
    Expressions
    -------------------------------------------------- *)
 
-let rec parse_expr ps = parse_if_expr ps
+let rec parse_expr ps = deeper ps max_expr_depth parse_if_expr
 
 and parse_if_expr ps =
   if check ps IF then (
-    ignore (advance ps);
+    let first = advance ps in
     let c = parse_or_expr ps in
     ignore (expect ps THEN);
     let t = parse_expr ps in
     ignore (expect ps ELSE);
-    IfExpr (c, t, parse_expr ps))
+    let e = parse_expr ps in
+    mark ps first (IfExpr (c, t, e)))
   else parse_or_expr ps
 
 and parse_or_expr ps =
+  let first = current ps in
   let lhs = parse_and_expr ps in
   let rec loop acc =
     if check ps OR then (
       ignore (advance ps);
-      loop (Logical (acc, Or, parse_and_expr ps)))
+      let rhs = parse_and_expr ps in
+      loop (mark ps first (Logical (acc, Or, rhs))))
     else acc
   in
   loop lhs
 
 and parse_and_expr ps =
+  let first = current ps in
   let lhs = parse_not_expr ps in
   let rec loop acc =
     if check ps AND then (
       ignore (advance ps);
-      loop (Logical (acc, And, parse_not_expr ps)))
+      let rhs = parse_not_expr ps in
+      loop (mark ps first (Logical (acc, And, rhs))))
     else acc
   in
   loop lhs
 
 and parse_not_expr ps =
-  if check ps NOT then (
-    ignore (advance ps);
-    Not (parse_not_expr ps))
+  if check ps NOT then
+    let first = advance ps in
+    let e = deeper ps max_expr_depth parse_not_expr in
+    mark ps first (Not e)
   else parse_cmp_expr ps
 
 and parse_cmp_expr ps =
+  let first = current ps in
   let lhs = parse_add_expr ps in
+  let compare_with op =
+    ignore (advance ps);
+    let rhs = parse_add_expr ps in
+    mark ps first (Binary (lhs, op, rhs))
+  in
   match current_kind ps with
-  | GT ->
-      ignore (advance ps);
-      Binary (lhs, Gt, parse_add_expr ps)
-  | LT ->
-      ignore (advance ps);
-      Binary (lhs, Lt, parse_add_expr ps)
-  | GE ->
-      ignore (advance ps);
-      Binary (lhs, Ge, parse_add_expr ps)
-  | LE ->
-      ignore (advance ps);
-      Binary (lhs, Le, parse_add_expr ps)
-  | EQUALS ->
-      ignore (advance ps);
-      Binary (lhs, Eq, parse_add_expr ps)
-  | NE ->
-      ignore (advance ps);
-      Binary (lhs, Ne, parse_add_expr ps)
+  | GT -> compare_with Gt
+  | LT -> compare_with Lt
+  | GE -> compare_with Ge
+  | LE -> compare_with Le
+  | EQUALS -> compare_with Eq
+  | NE -> compare_with Ne
+  | ASSIGN ->
+      fail "'=' can't follow a value. To compare two values, write '=='."
   | _ -> lhs
 
 and parse_add_expr ps =
+  let first = current ps in
   let lhs = parse_mul_expr ps in
   let rec loop acc =
-    match current_kind ps with
-    | PLUS ->
-        ignore (advance ps);
-        loop (Binary (acc, Add, parse_mul_expr ps))
-    | MINUS ->
-        ignore (advance ps);
-        loop (Binary (acc, Sub, parse_mul_expr ps))
-    | _ -> acc
+    let add op =
+      ignore (advance ps);
+      let rhs = parse_mul_expr ps in
+      loop (mark ps first (Binary (acc, op, rhs)))
+    in
+    match current_kind ps with PLUS -> add Add | MINUS -> add Sub | _ -> acc
   in
   loop lhs
 
 and parse_mul_expr ps =
+  let first = current ps in
   let lhs = parse_pow_expr ps in
   let rec loop acc =
+    let multiply op =
+      ignore (advance ps);
+      let rhs = parse_pow_expr ps in
+      loop (mark ps first (Binary (acc, op, rhs)))
+    in
     match current_kind ps with
-    | STAR ->
-        ignore (advance ps);
-        loop (Binary (acc, Mul, parse_pow_expr ps))
-    | SLASH ->
-        ignore (advance ps);
-        loop (Binary (acc, Div, parse_pow_expr ps))
+    | STAR -> multiply Mul
+    | SLASH -> multiply Div
     | _ -> acc
   in
   loop lhs
 
 and parse_pow_expr ps =
+  let first = current ps in
   let lhs = parse_unary_expr ps in
   if check ps POW then (
     ignore (advance ps);
-    Binary (lhs, Pow, parse_pow_expr ps))
+    let rhs = deeper ps max_expr_depth parse_pow_expr in
+    mark ps first (Binary (lhs, Pow, rhs)))
   else lhs
 
 and parse_unary_expr ps =
+  let sign op =
+    let first = advance ps in
+    let e = deeper ps max_expr_depth parse_unary_expr in
+    mark ps first (Unary (op, e))
+  in
   match current_kind ps with
-  | MINUS ->
-      ignore (advance ps);
-      Unary (Neg, parse_unary_expr ps)
-  | PLUS ->
-      ignore (advance ps);
-      Unary (Posv, parse_unary_expr ps)
+  | MINUS -> sign Neg
+  | PLUS -> sign Posv
   | _ -> parse_postfix_expr ps
 
 and parse_postfix_expr ps =
+  let first = current ps in
   let base = parse_primary ps in
   let rec loop acc =
     if check ps DOT then (
       ignore (advance ps);
-      let t = advance ps in
-      let f = t.text in
-      match f with
-      (* Hardcoded Physics Fields (Map to BodyField) *)
-      | "pos" -> loop (BodyField (acc, Pos))
-      | "vel" -> loop (BodyField (acc, Vel))
-      | "mass" -> loop (BodyField (acc, Mass))
-      | "radius" -> loop (BodyField (acc, Radius))
-      | "width" -> loop (BodyField (acc, Width))
-      | "height" -> loop (BodyField (acc, Height))
-      | "accel" -> loop (BodyField (acc, Acceleration))
-      | "force" -> loop (BodyField (acc, Force))
-      (* Hardcoded Vector Components (Map to Component) *)
-      | "x" -> loop (Component (acc, X))
-      | "y" -> loop (Component (acc, Y))
-      | "hastag" ->
-          ignore (expect ps LPAREN);
-          let tag_expr = parse_expr ps in
-          ignore (expect ps RPAREN);
-          loop (HasTag (acc, tag_expr))
-      (* Anything else is a Generic Property Access *)
-      | _ -> loop (PropAccess (acc, f)))
+      let e =
+        match expect_field ps with
+        (* Hardcoded Physics Fields (Map to BodyField) *)
+        | "pos" -> BodyField (acc, Pos)
+        | "vel" -> BodyField (acc, Vel)
+        | "mass" -> BodyField (acc, Mass)
+        | "radius" -> BodyField (acc, Radius)
+        | "width" -> BodyField (acc, Width)
+        | "height" -> BodyField (acc, Height)
+        | "accel" -> BodyField (acc, Acceleration)
+        | "force" -> BodyField (acc, Force)
+        (* Hardcoded Vector Components (Map to Component) *)
+        | "x" -> Component (acc, X)
+        | "y" -> Component (acc, Y)
+        | "hastag" ->
+            ignore (expect ps LPAREN);
+            let tag_expr = parse_expr ps in
+            ignore (expect ps RPAREN);
+            HasTag (acc, tag_expr)
+        (* Anything else is a Generic Property Access *)
+        | f -> PropAccess (acc, f)
+      in
+      loop (mark ps first e))
     else acc
   in
   loop base
 
 and parse_primary ps =
-  match current_kind ps with
+  let first = current ps in
+  match first.kind with
   | FLOAT v ->
       ignore (advance ps);
-      Float v
+      mark ps first (Float v)
   | BOOL b ->
       ignore (advance ps);
-      Bool b
+      mark ps first (Bool b)
   | STRING s ->
       ignore (advance ps);
-      Str s
-  | TIME ->
+      mark ps first (Str s)
+  | IDENT f when (peek_at ps 1).kind = LPAREN ->
+      let functions = [ "mag"; "polar_to_rec"; "rec_to_polar" ] in
+      let help =
+        match Suggest.hint f functions with
+        | "" -> " There are only " ^ String.concat ", " functions ^ "."
+        | hint -> hint
+      in
+      fail (Printf.sprintf "There is no function '%s'.%s" f help)
+  | IDENT _ | TIME | STEPS | DT ->
       ignore (advance ps);
-      Ident "time"
-  | STEPS ->
-      ignore (advance ps);
-      Ident "steps"
-  | DT ->
-      ignore (advance ps);
-      Ident "dt"
+      mark ps first (Ident first.text)
   | MAGNITUDE ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
       let e = parse_expr ps in
       ignore (expect ps RPAREN);
-      Magnitude e
+      mark ps first (Magnitude e)
   | POLAR_TO_REC ->
-      ignore (advance ps);
-      ignore (expect ps LPAREN);
-      let r = parse_expr ps in
-      let arg =
-        if check ps COMMA then (
-          ignore (advance ps);
-          let th = parse_expr ps in
-          Tuple (r, th))
-        else r
-      in
-      ignore (expect ps RPAREN);
-      PolarToRec arg
+      let e = parse_argument ps in
+      mark ps first (PolarToRec e)
   | REC_TO_POLAR ->
-      ignore (advance ps);
-      ignore (expect ps LPAREN);
-      let x = parse_expr ps in
-      let arg =
-        if check ps COMMA then (
-          ignore (advance ps);
-          let y = parse_expr ps in
-          Tuple (x, y))
-        else x
-      in
-      ignore (expect ps RPAREN);
-      RecToPolar arg
-  | IDENT n ->
-      ignore (advance ps);
-      Ident n
+      let e = parse_argument ps in
+      mark ps first (RecToPolar e)
   | LPAREN ->
+      (* "(b) {" starts a lambda; but in "if (b) {" the '{' opens the block *)
       if
         (match (peek_at ps 1).kind with IDENT _ -> true | _ -> false)
         && (peek_at ps 2).kind = RPAREN
         && (peek_at ps 3).kind = LBRACE
+        && not ps.in_condition
       then (
         ignore (advance ps);
         let p = expect_ident ps in
@@ -277,27 +298,27 @@ and parse_primary ps =
         ignore (expect ps LBRACE);
         let b = parse_expr ps in
         ignore (expect ps RBRACE);
-        Lambda (p, "time", b))
-      else (
-        ignore (advance ps);
-        let e1 = parse_expr ps in
-        if check ps COMMA then (
-          ignore (advance ps);
-          let e2 = parse_expr ps in
-          ignore (expect ps RPAREN);
-          Tuple (e1, e2))
-        else (
-          ignore (expect ps RPAREN);
-          e1))
-  | _ ->
-      let t = current ps in
-      raise
-        (ParseError
-           (Printf.sprintf
-              "Expression Error: I don't know what to do with '%s' inside this \
-               expression. Did you forget an operator (+, -, *) or leave a \
-               parenthesis open?"
-              t.text))
+        mark ps first (Lambda (p, "time", b)))
+      else parse_brackets ps
+  | _ -> fail (Printf.sprintf "Expected a value but found %s." (found first))
+
+(* "(e)" is e itself, "(x, y)" is a vector *)
+and parse_brackets ps =
+  let first = expect ps LPAREN in
+  let e1 = parse_expr ps in
+  if check ps COMMA then (
+    ignore (advance ps);
+    let e2 = parse_expr ps in
+    ignore (expect ps RPAREN);
+    mark ps first (Tuple (e1, e2)))
+  else (
+    ignore (expect ps RPAREN);
+    e1)
+
+(* The argument of polar_to_rec and rec_to_polar: a vector or two numbers *)
+and parse_argument ps =
+  ignore (advance ps);
+  parse_brackets ps
 
 (* Helpers *)
 let parse_expr_list ps =
@@ -316,25 +337,17 @@ let parse_expr_list ps =
   ignore (expect ps RPAREN);
   res
 
-let parse_string_list ps =
+let parse_name_list ps =
   ignore (expect ps LPAREN);
   let rec loop acc =
     match current_kind ps with
-    | IDENT s ->
-        ignore (advance ps);
-        if check ps COMMA then (
-          ignore (advance ps);
-          loop (s :: acc))
-        else List.rev (s :: acc)
     | RPAREN -> List.rev acc
     | _ ->
-        let t = current ps in
-        raise
-          (ParseError
-             (Printf.sprintf
-                "List Error: I found '%s' but was expecting a name \
-                 (identifier) or a comma in this list."
-                t.text))
+        let name = expect_ident ps in
+        if check ps COMMA then (
+          ignore (advance ps);
+          loop (name :: acc))
+        else List.rev (name :: acc)
   in
   let res = loop [] in
   ignore (expect ps RPAREN);
@@ -344,21 +357,22 @@ let parse_string_list ps =
    Statements
    -------------------------------------------------- *)
 
+let statement_words = [ "if"; "print"; "foreach"; "oncollision"; "impulse" ]
+
 let rec parse_stmt ps =
   match current_kind ps with
   | IF ->
       ignore (advance ps);
+      ps.in_condition <- true;
       let c = parse_expr ps in
-      ignore (expect ps LBRACE);
-      let t = parse_block ps in
-      ignore (expect ps RBRACE);
+      ps.in_condition <- false;
+      let t = parse_braces ps in
       let e =
         if check ps ELSE then (
           ignore (advance ps);
-          ignore (expect ps LBRACE);
-          let b = parse_block ps in
-          ignore (expect ps RBRACE);
-          Some b)
+          if check ps IF then
+            fail "There is no 'else if'. Write 'else { if ... { ... } }'.";
+          Some (parse_braces ps))
         else None
       in
       If (c, t, e)
@@ -377,10 +391,7 @@ let rec parse_stmt ps =
         else None
       in
       ignore (expect ps RPAREN);
-      ignore (expect ps LBRACE);
-      let b = parse_block ps in
-      ignore (expect ps RBRACE);
-      ForEach (v, tag, b)
+      ForEach (v, tag, parse_braces ps)
   | IMPULSE ->
       ignore (advance ps);
       ignore (expect ps LPAREN);
@@ -396,31 +407,33 @@ let rec parse_stmt ps =
       ignore (expect ps COMMA);
       let v2 = expect_ident ps in
       ignore (expect ps RPAREN);
-      ignore (expect ps LBRACE);
-      let b = parse_block ps in
-      ignore (expect ps RBRACE);
-      OnCollision (v1, v2, b)
+      OnCollision (v1, v2, parse_braces ps)
   | IDENT n ->
-      ignore (advance ps);
+      let first = advance ps in
       if check ps DOT then begin
+        let body = mark ps first (Ident n) in
         ignore (advance ps);
-        (* Property name may tokenize as a keyword (vel, pos, etc.) — read raw text *)
-        let prop = (advance ps).text in
+        let prop = expect_field ps in
         ignore (expect ps ASSIGN);
-        PropAssign (Ident n, prop, parse_expr ps)
+        PropAssign (body, prop, parse_expr ps)
       end
-      else begin
-        ignore (expect ps ASSIGN);
+      else if check ps ASSIGN then begin
+        ignore (advance ps);
         Assign (n, parse_expr ps)
       end
+      else begin
+        (* the word itself is wrong, so go back to it *)
+        ps.pos <- ps.pos - 1;
+        fail
+          (Printf.sprintf "'%s' is not a statement, and no '=' follows it.%s" n
+             (Suggest.hint n statement_words))
+      end
   | _ ->
-      let t = current ps in
-      raise
-        (ParseError
-           (Printf.sprintf
-              "Statement Error: I encountered '%s' but was expecting a command \
-               like 'if', 'print', 'foreach', or a variable assignment."
-              t.text))
+      fail
+        (Printf.sprintf
+           "Expected a statement (%s or an assignment) but found %s."
+           (String.concat ", " statement_words)
+           (found (current ps)))
 
 and parse_block ps =
   let rec loop acc =
@@ -429,6 +442,12 @@ and parse_block ps =
     | _ -> loop (parse_stmt ps :: acc)
   in
   loop []
+
+and parse_braces ps =
+  ignore (expect ps LBRACE);
+  let b = deeper ps max_block_depth parse_block in
+  ignore (expect ps RBRACE);
+  b
 
 (* --------------------------------------------------
    Declarations
@@ -450,102 +469,95 @@ let parse_shape ps =
       let h = parse_expr ps in
       ignore (expect ps RPAREN);
       Rectangle (w, h)
-  | _ -> raise (ParseError "shape")
+  | _ ->
+      let t = current ps in
+      fail
+        (Printf.sprintf
+           "Expected circle(radius) or box(width, height) but found %s.%s"
+           (found t)
+           (Suggest.hint t.text [ "circle"; "box" ]))
 
 let parse_body ps =
   ignore (expect ps BODY);
+  let name_pos = ps.pos in
   let n = expect_ident ps in
   ignore (expect ps LBRACE);
   let m, p, v, s = (ref None, ref None, ref None, ref None) in
-  let rt, tg, pr = (ref (Float 1.0), ref [], ref []) in
+  let rt, tg, pr = (ref None, ref None, ref []) in
+  (* Read "field = value". If a field is given twice, the last value counts. *)
+  let warn_twice t =
+    let msg =
+      Printf.sprintf "'%s' is given twice. Only the last value counts." t.text
+    in
+    ps.warnings <- (t.place, msg) :: ps.warnings
+  in
+  let read field parse_value =
+    let t = advance ps in
+    if Option.is_some !field then warn_twice t;
+    ignore (expect ps ASSIGN);
+    field := Some (parse_value ps)
+  in
   let rec collect () =
     match current_kind ps with
     | RBRACE | EOF -> ()
-    | MASS ->
-        ignore (advance ps);
-        ignore (expect ps ASSIGN);
-        m := Some (parse_expr ps);
+    | kind ->
+        (match kind with
+        | MASS -> read m parse_expr
+        | POS -> read p parse_expr
+        | VEL -> read v parse_expr
+        | SHAPE -> read s parse_shape
+        | RESTITUTION -> read rt parse_expr
+        | TAGS -> read tg parse_expr_list
+        | IDENT x ->
+            let t = advance ps in
+            if List.mem_assoc x !pr then warn_twice t;
+            ignore (expect ps ASSIGN);
+            let value = parse_expr ps in
+            pr := (x, value) :: List.remove_assoc x !pr
+        | _ ->
+            fail
+              (Printf.sprintf
+                 "Expected '}' or a field of body '%s' (mass, pos, vel, shape, \
+                  restitution, tags or an own property) but found %s."
+                 n
+                 (found (current ps))));
         collect ()
-    | POS ->
-        ignore (advance ps);
-        ignore (expect ps ASSIGN);
-        p := Some (parse_expr ps);
-        collect ()
-    | VEL ->
-        ignore (advance ps);
-        ignore (expect ps ASSIGN);
-        v := Some (parse_expr ps);
-        collect ()
-    | SHAPE ->
-        ignore (advance ps);
-        ignore (expect ps ASSIGN);
-        s := Some (parse_shape ps);
-        collect ()
-    | RESTITUTION ->
-        ignore (advance ps);
-        ignore (expect ps ASSIGN);
-        rt := parse_expr ps;
-        collect ()
-    | TAGS ->
-        ignore (advance ps);
-        ignore (expect ps ASSIGN);
-        tg := parse_expr_list ps;
-        collect ()
-    | IDENT x ->
-        ignore (advance ps);
-        ignore (expect ps ASSIGN);
-        pr := (x, parse_expr ps) :: !pr;
-        collect ()
-    | _ ->
-        let t = current ps in
-        raise
-          (ParseError
-             (Printf.sprintf
-                "Body Definition Error: '%s' is not a valid property for body \
-                 '%s'. Valid fields are: mass, pos, vel, shape, restitution, \
-                 and tags."
-                t.text n))
   in
   collect ();
   ignore (expect ps RBRACE);
 
   (* 1. Safely extract Position and Shape *)
-  let p_val =
-    match !p with
-    | Some x -> x
-    | None -> raise (ParseError "Body missing position")
+  let missing field reason =
+    (* a misspelled field was read as an own property, so look for it there *)
+    let typo =
+      match Suggest.nearest field (List.map fst !pr) with
+      | Some x -> Printf.sprintf " Did you mean '%s' instead of '%s'?" field x
+      | None -> ""
+    in
+    ps.pos <- name_pos;
+    fail (Printf.sprintf "Body '%s' has no '%s'%s.%s" n field reason typo)
   in
-  let s_val =
-    match !s with
-    | Some x -> x
-    | None -> raise (ParseError "Body missing shape")
-  in
+  let p_val = match !p with Some x -> x | None -> missing "pos" "" in
+  let s_val = match !s with Some x -> x | None -> missing "shape" "" in
 
-  (* 2. Physics Validation (Fixes Tests 22 & 23) *)
-  (* Error if velocity exists but mass doesn't *)
+  (* 2. Physics Validation: mass and velocity belong together *)
   if Option.is_some !v && Option.is_none !m then
-    raise (ParseError "Velocity defined without mass");
-
-  (* Error if mass exists but velocity doesn't *)
+    missing "mass"
+      ", but it has 'vel'. A moving body needs both, a fixed body neither";
   if Option.is_some !m && Option.is_none !v then
-    raise (ParseError "Mass defined without velocity");
-
-  (* 3. Determine Body Type: A body is Dynamic ONLY if mass/vel were provided *)
-  let is_dynamic = Option.is_some !m && Option.is_some !v in
-
-  (* If it's static, mass and vel should stay None to satisfy body_static test *)
-  let final_m = if is_dynamic then !m else None in
-  let final_v = if is_dynamic then !v else None in
+    missing "vel"
+      ", but it has 'mass'. A moving body needs both, a fixed body neither";
 
   {
     name = n;
-    body_type = (if is_dynamic then Dynamic else Static);
-    mass = final_m;
+    (* 3. A body is Dynamic ONLY if mass and vel were provided *)
+    body_type = (if Option.is_some !m then Dynamic else Static);
+    mass = !m;
     pos = p_val;
-    vel = final_v;
+    vel = !v;
     shape = s_val;
-    restitution = !rt;
-    tags = !tg;
+    restitution = Option.value !rt ~default:(Float 1.0);
+    tags = Option.value !tg ~default:[];
     properties = List.rev !pr;
   }
 
@@ -557,7 +569,7 @@ let parse_force ps =
     if check ps TARGETS then (
       ignore (advance ps);
       ignore (expect ps ASSIGN);
-      Some (parse_string_list ps))
+      Some (parse_name_list ps))
     else None
   in
   let tt =
@@ -567,7 +579,13 @@ let parse_force ps =
       Some (parse_expr_list ps))
     else None
   in
-  ignore (expect ps RBRACE);
+  (match current ps with
+  | { kind = IDENT word; _ } ->
+      fail
+        (Printf.sprintf
+           "Expected '}', 'targets' or 'target_tags' but found '%s'.%s" word
+           (Suggest.hint word [ "targets"; "target_tags" ]))
+  | _ -> ignore (expect ps RBRACE));
   { lambda = l; targets = t; target_tags = tt }
 
 let parse_run ps =
@@ -584,23 +602,46 @@ let parse_run ps =
   { steps = s; dt = d; body = b }
 
 let parse_window ps =
+  let read v =
+    let first = advance ps in
+    mark ps first (Float v)
+  in
   match ((peek_at ps 0).kind, (peek_at ps 1).kind) with
-  | FLOAT _, FLOAT _ ->
-      let w = parse_expr ps in
-      let h = parse_expr ps in
-      { width = w; height = h }
+  | FLOAT w, FLOAT h ->
+      let width = read w in
+      let height = read h in
+      { width; height }
+  | FLOAT _, _ -> fail "The window needs two numbers: its width and its height."
   | _ -> { width = Float 800.0; height = Float 600.0 }
+
+let is_assignment ps =
+  match current_kind ps with
+  | IDENT _ -> (peek_at ps 1).kind = ASSIGN
+  | _ -> false
+
+(* The parts of a program have a fixed order: window, variables, bodies, forces,
+   run. Say what is wrong if something else stands where 'run' is expected. *)
+let expect_run ps =
+  let t = current ps in
+  match t.kind with
+  | RUN -> ()
+  | EOF -> fail "The program has no 'run' block."
+  | BODY -> fail "All bodies must be written before the first force."
+  | _ when is_assignment ps ->
+      fail "Variables must be written before the first body, or after 'run'."
+  | _ ->
+      fail
+        (Printf.sprintf "Expected 'body', 'force' or 'run' but found %s.%s"
+           (found t)
+           (Suggest.hint t.text [ "body"; "force"; "run" ]))
 
 let parse_program ps =
   let window = parse_window ps in
 
   (* Improved global parser: only triggers if it sees IDENT followed by '=' *)
   let rec parse_globals acc =
-    match current_kind ps with
-    | IDENT _ when (peek_at ps 1).kind = ASSIGN ->
-        let s = parse_stmt ps in
-        parse_globals (s :: acc)
-    | _ -> List.rev acc
+    if is_assignment ps then parse_globals (parse_stmt ps :: acc)
+    else List.rev acc
   in
   let globals = parse_globals [] in
   let rec parse_bodies acc =
@@ -612,7 +653,15 @@ let parse_program ps =
     else List.rev acc
   in
   let forces = parse_forces [] in
+  expect_run ps;
   let run = parse_run ps in
+  if not (check ps EOF) then fail "This '}' closes nothing.";
   { window; globals; bodies; forces; run }
 
 let parse source = source |> explode |> tokenize |> make_parser |> parse_program
+
+(* Where everything is written. The strings in the tree are the very strings of
+   the tokens, so each name can be found again by its address. *)
+let places ps =
+  let names = List.map (fun t -> (t.text, t.place)) (Array.to_list ps.tokens) in
+  { Place.names; exprs = ps.exprs }

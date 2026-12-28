@@ -1,4 +1,5 @@
 (executable
- (public_name my-dsl)
+ (public_name physim)
+ (package my-dsl)
  (name main)
  (libraries my_dsl))

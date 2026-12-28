@@ -41,12 +41,14 @@ body star_b {
     restitution = 0.0
 }
 
-# Rogue comet — enters fast from the left, slightly off-center
-# Speed is above escape velocity so it will not be captured
+# Rogue comet — enters fast from the left, above the center
+# Speed is above escape velocity so it will not be captured.
+# It passes star_a at a distance of 44 px (they would touch at 35 px)
+# and leaves in a direction that is turned by about 59 degrees.
 body comet {
     mass = 1.0
-    pos = (50.0, 530.0)
-    vel = (310.0, -18.0)
+    pos = (50.0, 620.0)
+    vel = (200.0, -18.0)
     shape = circle(5.0)
     restitution = 0.5
 }

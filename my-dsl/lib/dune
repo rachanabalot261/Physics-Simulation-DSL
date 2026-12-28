@@ -1,2 +1,13 @@
 (library
  (name my_dsl))
+
+; runtime.py is the part that is the same in every generated program. This rule
+; puts its text into the compiler, as the string Runtime.code.
+
+(rule
+ (with-stdout-to
+  runtime.ml
+  (progn
+   (echo "let code = {python|")
+   (cat runtime.py)
+   (echo "|python}\n"))))

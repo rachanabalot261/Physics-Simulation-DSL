@@ -53,53 +53,125 @@ type token_kind =
   | BOOL of bool
   | EOF
 
-type token = { kind : token_kind; text : string; lit_val : string }
+type token = {
+  kind : token_kind;
+  text : string;
+  lit_val : string;
+  place : Place.t;
+}
+
+exception LexerError of Place.t * string
+
+(* Every word with a fixed meaning. The same list serves to read a word, to name
+   it in a message, and to find the word that was meant after a typing mistake. *)
+let keywords =
+  [
+    ("true", BOOL true);
+    ("false", BOOL false);
+    ("and", AND);
+    ("or", OR);
+    ("not", NOT);
+    ("body", BODY);
+    ("force", FORCE);
+    ("run", RUN);
+    ("mass", MASS);
+    ("pos", POS);
+    ("vel", VEL);
+    ("shape", SHAPE);
+    ("steps", STEPS);
+    ("dt", DT);
+    ("circle", CIRCLE);
+    ("box", BOX);
+    ("if", IF);
+    ("then", THEN);
+    ("else", ELSE);
+    ("time", TIME);
+    ("targets", TARGETS);
+    ("hastag", HASTAG);
+    ("target_tags", TARGET_TAGS);
+    ("tags", TAGS);
+    ("restitution", RESTITUTION);
+    ("print", PRINT);
+    ("foreach", FOREACH);
+    ("oncollision", ONCOLLISION);
+    ("impulse", IMPULSE);
+    ("mag", MAGNITUDE);
+    ("polar_to_rec", POLAR_TO_REC);
+    ("rec_to_polar", REC_TO_POLAR);
+  ]
 
 (* helper functions *)
 
 let is_alpha c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 let is_digit c = c >= '0' && c <= '9'
-let string_of_chars chars = String.concat "" (List.map (String.make 1) chars)
+let string_of_chars chars = String.of_seq (List.to_seq chars)
+
+(* What to write instead of a character that PhySim does not know *)
+let advice = function
+  | ';' -> " Statements need no ';' between them."
+  | '\'' -> " Strings are written with double quotes."
+  | '[' | ']' -> " A vector is written with round brackets: (x, y)."
+  | '&' -> " Write 'and'."
+  | '|' -> " Write 'or'."
+  | '!' -> " Write 'not', or '!=' for \"not equal\"."
+  | '_' -> " A name starts with a letter."
+  | _ -> ""
 
 (* lexer *)
 
-let rec tokenize chars =
+(* One rule per kind of token. [line] and [col] are the place of the next
+   character. The tokens found so far are kept in [acc], the last one first; so
+   the recursion is a loop and needs no stack, however long the program is. *)
+let rec scan line col acc chars =
+  let token kind text lit_val len rest =
+    let place = { Place.line; col; len } in
+    scan line (col + len) ({ kind; text; lit_val; place } :: acc) rest
+  in
+  let symbol kind text rest = token kind text "" (String.length text) rest in
+  let error len msg = raise (LexerError ({ Place.line; col; len }, msg)) in
   match chars with
-  | [] -> [ { kind = EOF; text = ""; lit_val = "" } ]
+  | [] ->
+      (* the end is just behind the last token, not on the empty line after it *)
+      let place =
+        match acc with
+        | { place = { line; col; len }; _ } :: _ ->
+            { Place.line; col = col + len; len = 1 }
+        | [] -> { Place.line = 1; col = 1; len = 1 }
+      in
+      List.rev ({ kind = EOF; text = ""; lit_val = ""; place } :: acc)
   (* whitespace *)
-  | (' ' | '\n' | '\r' | '\t') :: t -> tokenize t
+  | '\n' :: t -> scan (line + 1) 1 acc t
+  | (' ' | '\r' | '\t') :: t -> scan line (col + 1) acc t
   (* comments *)
   | '#' :: t ->
       let rec skip_comment = function
-        | '\n' :: rest -> tokenize rest
-        | [] -> [ { kind = EOF; text = ""; lit_val = "" } ]
+        | ('\n' :: _ | []) as rest -> rest
         | _ :: rest -> skip_comment rest
       in
-      skip_comment t
+      scan line col acc (skip_comment t)
   (* two-character operators *)
-  | '>' :: '=' :: t -> { kind = GE; text = ">="; lit_val = "" } :: tokenize t
-  | '<' :: '=' :: t -> { kind = LE; text = "<="; lit_val = "" } :: tokenize t
-  | '!' :: '=' :: t -> { kind = NE; text = "!="; lit_val = "" } :: tokenize t
-  | '=' :: '=' :: t ->
-      { kind = EQUALS; text = "=="; lit_val = "" } :: tokenize t
+  | '>' :: '=' :: t -> symbol GE ">=" t
+  | '<' :: '=' :: t -> symbol LE "<=" t
+  | '!' :: '=' :: t -> symbol NE "!=" t
+  | '=' :: '=' :: t -> symbol EQUALS "==" t
   (* symbols *)
-  | '{' :: t -> { kind = LBRACE; text = "{"; lit_val = "" } :: tokenize t
-  | '}' :: t -> { kind = RBRACE; text = "}"; lit_val = "" } :: tokenize t
-  | '(' :: t -> { kind = LPAREN; text = "("; lit_val = "" } :: tokenize t
-  | ')' :: t -> { kind = RPAREN; text = ")"; lit_val = "" } :: tokenize t
-  | '=' :: t -> { kind = ASSIGN; text = "="; lit_val = "" } :: tokenize t
-  | ',' :: t -> { kind = COMMA; text = ","; lit_val = "" } :: tokenize t
+  | '{' :: t -> symbol LBRACE "{" t
+  | '}' :: t -> symbol RBRACE "}" t
+  | '(' :: t -> symbol LPAREN "(" t
+  | ')' :: t -> symbol RPAREN ")" t
+  | '=' :: t -> symbol ASSIGN "=" t
+  | ',' :: t -> symbol COMMA "," t
   (* operators *)
-  | '+' :: t -> { kind = PLUS; text = "+"; lit_val = "" } :: tokenize t
-  | '-' :: t -> { kind = MINUS; text = "-"; lit_val = "" } :: tokenize t
-  | '*' :: t -> { kind = STAR; text = "*"; lit_val = "" } :: tokenize t
-  | '/' :: t -> { kind = SLASH; text = "/"; lit_val = "" } :: tokenize t
-  | '^' :: t -> { kind = POW; text = "^"; lit_val = "" } :: tokenize t
-  | '>' :: t -> { kind = GT; text = ">"; lit_val = "" } :: tokenize t
-  | '<' :: t -> { kind = LT; text = "<"; lit_val = "" } :: tokenize t
-  | '.' :: t -> { kind = DOT; text = "."; lit_val = "" } :: tokenize t
+  | '+' :: t -> symbol PLUS "+" t
+  | '-' :: t -> symbol MINUS "-" t
+  | '*' :: t -> symbol STAR "*" t
+  | '/' :: t -> symbol SLASH "/" t
+  | '^' :: t -> symbol POW "^" t
+  | '>' :: t -> symbol GT ">" t
+  | '<' :: t -> symbol LT "<" t
+  | '.' :: t -> symbol DOT "." t
   (* numbers *)
-  | c :: t when is_digit c ->
+  | c :: t when is_digit c -> (
       let rec read_num acc chars =
         match chars with
         | d :: rest when is_digit d || d = '.' -> read_num (d :: acc) rest
@@ -110,147 +182,76 @@ let rec tokenize chars =
         | rest -> (string_of_chars (List.rev acc), rest)
       in
       let n_str, rest = read_num [ c ] t in
-      let value =
-        try float_of_string n_str
-        with Failure _ ->
-          failwith
+      let len = String.length n_str in
+      match float_of_string_opt n_str with
+      | Some v when Float.is_finite v -> token (FLOAT v) n_str n_str len rest
+      | Some _ -> error len (Printf.sprintf "The number %s is too large." n_str)
+      | None ->
+          error len
             (Printf.sprintf
-               "Lexer Error: '%s' is not a valid number. Check if you have \
-                multiple decimal points or invalid characters in a numeric \
-                value."
-               n_str)
-      in
-      { kind = FLOAT value; text = n_str; lit_val = n_str } :: tokenize rest
+               "'%s' is not a valid number. Does it have more than one decimal \
+                point?"
+               n_str))
   (* strings *)
   | '"' :: t ->
-      let rec read_str acc = function
-        | '"' :: rest -> (string_of_chars (List.rev acc), rest)
-        | [] ->
-            let partial = string_of_chars (List.rev acc) in
-            failwith
-              (Printf.sprintf
-                 "Lexer Error: The string starting with \"%s\" was never \
-                  closed with a double quote (\")."
-                 partial)
-        | '\\' :: 'n' :: rest -> read_str ('\n' :: acc) rest
-        | '\\' :: 't' :: rest -> read_str ('\t' :: acc) rest
-        | '\\' :: '"' :: rest -> read_str ('"' :: acc) rest
-        | '\\' :: '\\' :: rest -> read_str ('\\' :: acc) rest
-        | c :: rest -> read_str (c :: acc) rest
+      (* [len] counts the characters in the source, with quotes and backslashes *)
+      let rec read_str acc len = function
+        | '"' :: rest -> (string_of_chars (List.rev acc), len + 1, rest)
+        | '\n' :: _ | [] ->
+            error len "This string is not closed with a double quote (\")."
+        | '\\' :: 'n' :: rest -> read_str ('\n' :: acc) (len + 2) rest
+        | '\\' :: 't' :: rest -> read_str ('\t' :: acc) (len + 2) rest
+        | '\\' :: '"' :: rest -> read_str ('"' :: acc) (len + 2) rest
+        | '\\' :: '\\' :: rest -> read_str ('\\' :: acc) (len + 2) rest
+        | c :: rest -> read_str (c :: acc) (len + 1) rest
       in
-      let s, rest = read_str [] t in
-      { kind = STRING s; text = s; lit_val = s } :: tokenize rest
+      let s, len, rest = read_str [] 1 t in
+      token (STRING s) s s len rest
   (* identifiers / keywords *)
-  | c :: t when is_alpha c ->
+  | c :: t when is_alpha c -> (
       let rec read_id acc = function
         | d :: rest when is_alpha d || is_digit d || d = '_' ->
             read_id (d :: acc) rest
         | rest -> (string_of_chars (List.rev acc), rest)
       in
-
       let id, rest = read_id [ c ] t in
-
-      let tok =
-        match id with
-        | "true" -> { kind = BOOL true; text = id; lit_val = "true" }
-        | "false" -> { kind = BOOL false; text = id; lit_val = "false" }
-        | "and" -> { kind = AND; text = id; lit_val = "" }
-        | "or" -> { kind = OR; text = id; lit_val = "" }
-        | "not" -> { kind = NOT; text = id; lit_val = "" }
-        | "body" -> { kind = BODY; text = id; lit_val = "" }
-        | "force" -> { kind = FORCE; text = id; lit_val = "" }
-        | "run" -> { kind = RUN; text = id; lit_val = "" }
-        | "mass" -> { kind = MASS; text = id; lit_val = "" }
-        | "pos" -> { kind = POS; text = id; lit_val = "" }
-        | "vel" -> { kind = VEL; text = id; lit_val = "" }
-        | "shape" -> { kind = SHAPE; text = id; lit_val = "" }
-        | "steps" -> { kind = STEPS; text = id; lit_val = "" }
-        | "dt" -> { kind = DT; text = id; lit_val = "" }
-        | "circle" -> { kind = CIRCLE; text = id; lit_val = "" }
-        | "box" -> { kind = BOX; text = id; lit_val = "" }
-        | "if" -> { kind = IF; text = id; lit_val = "" }
-        | "then" -> { kind = THEN; text = id; lit_val = "" }
-        | "else" -> { kind = ELSE; text = id; lit_val = "" }
-        | "time" -> { kind = TIME; text = id; lit_val = "" }
-        | "targets" -> { kind = TARGETS; text = id; lit_val = "" }
-        | "hastag" -> { kind = HASTAG; text = id; lit_val = "" }
-        | "target_tags" -> { kind = TARGET_TAGS; text = id; lit_val = "" }
-        | "tags" -> { kind = TAGS; text = id; lit_val = "" }
-        | "restitution" -> { kind = RESTITUTION; text = id; lit_val = "" }
-        | "print" -> { kind = PRINT; text = id; lit_val = "" }
-        | "foreach" -> { kind = FOREACH; text = id; lit_val = "" }
-        | "oncollision" -> { kind = ONCOLLISION; text = id; lit_val = "" }
-        | "impulse" -> { kind = IMPULSE; text = id; lit_val = "" }
-        | "mag" -> { kind = MAGNITUDE; text = id; lit_val = "" }
-        | "polar_to_rec" -> { kind = POLAR_TO_REC; text = id; lit_val = "" }
-        | "rec_to_polar" -> { kind = REC_TO_POLAR; text = id; lit_val = "" }
-        | _ -> { kind = IDENT id; text = id; lit_val = "" }
-      in
-
-      tok :: tokenize rest
+      let len = String.length id in
+      match List.assoc_opt id keywords with
+      | Some (BOOL b) -> token (BOOL b) id id len rest
+      | Some kind -> token kind id "" len rest
+      | None -> token (IDENT id) id "" len rest)
   (* error *)
-  | _ -> failwith "Error"
+  | c :: t ->
+      (* letters such as an umlaut need up to three more bytes (UTF-8) *)
+      let rec more n = function
+        | ('\x80' .. '\xbf' as d) :: t when n > 0 -> d :: more (n - 1) t
+        | _ -> []
+      in
+      let bytes = c :: more 3 t in
+      let shown =
+        if c = '\'' then "\"'\""
+        else if c > ' ' && (c < '\x7f' || List.length bytes > 1) then
+          Printf.sprintf "'%s'" (string_of_chars bytes)
+        else Printf.sprintf "with the code %d" (Char.code c)
+      in
+      error (List.length bytes)
+        (Printf.sprintf "Unexpected character %s.%s" shown (advice c))
 
-(* Helper to get just the name of the kind *)
-let kind_to_string = function
-  | AND -> "AND"
-  | OR -> "OR"
-  | NOT -> "NOT"
-  | ASSIGN -> "ASSIGN"
-  | BODY -> "BODY"
-  | FORCE -> "FORCE"
-  | RUN -> "RUN"
-  | MASS -> "MASS"
-  | POS -> "POS"
-  | VEL -> "VEL"
-  | SHAPE -> "SHAPE"
-  | STEPS -> "STEPS"
-  | DT -> "DT"
-  | CIRCLE -> "CIRCLE"
-  | BOX -> "BOX"
-  | IF -> "IF"
-  | THEN -> "THEN"
-  | ELSE -> "ELSE"
-  | TIME -> "TIME"
-  | TARGETS -> "TARGETS"
-  | TARGET_TAGS -> "TARGET_TAGS"
-  | HASTAG -> "HASTAG"
-  | TAGS -> "TAGS"
-  | RESTITUTION -> "RESTITUTION"
-  | FOREACH -> "FOREACH"
-  | ONCOLLISION -> "ONCOLLISION"
-  | IMPULSE -> "IMPULSE"
-  | MAGNITUDE -> "MAGNITUDE"
-  | POLAR_TO_REC -> "POLAR_TO_REC"
-  | REC_TO_POLAR -> "REC_TO_POLAR"
-  | POW -> "POW"
-  | PRINT -> "PRINT"
-  | EQUALS -> "EQUALS"
-  | COMMA -> "COMMA"
-  | LPAREN -> "LPAREN"
-  | RPAREN -> "RPAREN"
-  | LBRACE -> "LBRACE"
-  | RBRACE -> "RBRACE"
-  | PLUS -> "PLUS"
-  | MINUS -> "MINUS"
-  | STAR -> "STAR"
-  | SLASH -> "SLASH"
-  | DOT -> "DOT"
-  | GT -> "GT"
-  | LT -> "LT"
-  | GE -> "GE"
-  | LE -> "LE"
-  | NE -> "NE"
-  | IDENT _ -> "IDENT"
-  | FLOAT _ -> "FLOAT"
-  | STRING _ -> "STRING"
-  | BOOL _ -> "BOOL"
-  | EOF -> "EOF"
+let tokenize chars = scan 1 1 [] chars
 
-let rec print_tokens tok_list =
-  match tok_list with
-  | [] -> ""
-  | { kind = EOF; _ } :: _ -> "EOF"
-  | tok :: rest ->
-      let kind_str = kind_to_string tok.kind in
-      kind_str ^ " " ^ tok.text ^ " " ^ tok.lit_val ^ "\n" ^ print_tokens rest
+(* How a kind of token is written in a program, for messages *)
+let spelling = function
+  | ASSIGN -> "="
+  | COMMA -> ","
+  | LPAREN -> "("
+  | RPAREN -> ")"
+  | LBRACE -> "{"
+  | RBRACE -> "}"
+  | kind -> fst (List.find (fun (_, k) -> k = kind) keywords)
+
+(* What the parser found, for messages *)
+let found tok =
+  match tok.kind with
+  | EOF -> "the end of the program"
+  | STRING _ -> "a string"
+  | _ -> Printf.sprintf "'%s'" tok.text

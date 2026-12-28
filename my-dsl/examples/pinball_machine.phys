@@ -1,4 +1,4 @@
-700.0 800.0
+700.0 896.0
 
 # ============================================================
 #  SIMULATION: Pinball Machine
@@ -12,9 +12,8 @@
 # via ball.pos.y threshold).
 #
 # The ball loses a little energy each bounce (restitution = 0.72)
-# but bumpers themselves are highly elastic (restitution = 0.95
-# on the static side; the collision resolution uses min of both,
-# so effective restitution ≈ 0.72).
+# but bumpers themselves are fully elastic (restitution = 1.0, the
+# default). A collision uses the average of both, here 0.86.
 #
 # Forces:
 #   - Gravity pulling the ball downward at all times

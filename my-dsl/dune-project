@@ -5,22 +5,18 @@
 (generate_opam_files true)
 
 (source
- (github username/reponame))
+ (github rachanabalot261/Physics-Simulation-DSL))
 
-(authors "Author Name <author@example.com>")
+(authors "Palaksh Goyal" "Mayank Singh" "Rachana Balot" "Bhargav Sai Raj")
 
-(maintainers "Maintainer Name <maintainer@example.com>")
-
-(license LICENSE)
-
-(documentation https://url/to/documentation)
+(maintainers "Rachana Balot")
 
 (package
  (name my-dsl)
- (synopsis "A short synopsis")
- (description "A longer description")
- (depends ocaml)
- (tags
-  ("add topics" "to describe" your project)))
-
-; See the complete stanza docs at https://dune.readthedocs.io/en/stable/reference/dune-project/index.html
+ (synopsis "PhySim, a small language for 2D physics scenes")
+ (description
+  "A compiler from PhySim, a language for bodies, forces and collisions, to a Python program that shows the simulation with pygame.")
+ (depends
+  (ocaml
+   (>= 4.14))
+  (ounit2 :with-test)))

@@ -1,0 +1,54 @@
+900.0 450.0
+
+# Three stars of equal mass chase each other along one path that has the
+# shape of an 8. The start values come from C. Moore (1993) and from
+# A. Chenciner and R. Montgomery (2000). In the exact solution, all stars
+# are back at their start after 6.3259 units of time.
+
+scale = 370.0            # pixels for one unit of length
+G = scale ^ 3.0          # makes one unit of time equal to one second
+center = (450.0, 225.0)
+p = (0.97000436, -0.24308753) * scale
+v = (0.93240737, 0.86473146) * scale
+
+body gold {
+    mass = 1.0
+    pos = center + p
+    vel = v / 2.0
+    shape = circle(14.0)
+}
+
+body blue {
+    mass = 1.0
+    pos = center - p
+    vel = v / 2.0
+    shape = circle(14.0)
+}
+
+body red {
+    mass = 1.0
+    pos = center
+    vel = -v
+    shape = circle(14.0)
+}
+
+# Each star pulls the two others: F = G * m1 * m2 / distance^2
+force {
+    (b) { (gold.pos - b.pos) * (G * gold.mass * b.mass / mag(gold.pos - b.pos) ^ 3.0) }
+    targets = (blue, red)
+}
+
+force {
+    (b) { (blue.pos - b.pos) * (G * blue.mass * b.mass / mag(blue.pos - b.pos) ^ 3.0) }
+    targets = (gold, red)
+}
+
+force {
+    (b) { (red.pos - b.pos) * (G * red.mass * b.mass / mag(red.pos - b.pos) ^ 3.0) }
+    targets = (gold, blue)
+}
+
+run {
+    steps = 10000.0
+    dt = 0.016
+}

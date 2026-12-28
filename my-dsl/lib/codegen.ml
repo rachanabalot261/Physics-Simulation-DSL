@@ -5,6 +5,13 @@
 
 open Ast
 
+type options = {
+  verlet : bool; (* a more exact step instead of semi-implicit Euler *)
+  trails : bool; (* draw the way of each moving body *)
+}
+
+let default_options = { verlet = false; trails = false }
+
 (* -------------------------------------------------- *)
 (* Buffer                                             *)
 (* -------------------------------------------------- *)
@@ -14,270 +21,208 @@ let emit line = Buffer.add_string buf (line ^ "\n")
 let emit_blank () = Buffer.add_string buf "\n"
 let get_code () = Buffer.contents buf
 
-let write_output code =
-  let path = Filename.concat (Sys.getcwd ()) "generated/output.py" in
-  let oc = open_out path in
-  output_string oc code;
-  close_out oc
+(* What is known at one place of the program: the types of all names, and in
+   which line of the source an expression is written *)
+type scope = {
+  prog : program;
+  env : (string, Checker.ty) Hashtbl.t;
+  bodies : Checker.StringSet.t;
+  line_of : expr -> int option;
+}
+
+(* Emit one line of Python that belongs to the expression [e]. The line number
+   at its end is for messages at run time, see _report in runtime.py. *)
+let emit_from scope e line =
+  match scope.line_of e with
+  | Some n -> emit (Printf.sprintf "%s  # line %d" line n)
+  | None -> emit line
+
+(* -------------------------------------------------- *)
+(* Names and strings                                  *)
+(* -------------------------------------------------- *)
+
+(* Names without "_" in front that the generated program uses itself. A PhySim
+   name that is equal to one of them gets a "_" in front. *)
+let python_names =
+  [
+    "ArithmeticError";
+    "ImportError";
+    "ValueError";
+    "abs";
+    "any";
+    "bool";
+    "enumerate";
+    "float";
+    "frozenset";
+    "int";
+    "isinstance";
+    "issubclass";
+    "len";
+    "list";
+    "math";
+    "max";
+    "min";
+    "print";
+    "pygame";
+    "range";
+    "set";
+    "sys";
+    "traceback";
+    "zip";
+  ]
+
+let py_name x = if List.mem x python_names then "_" ^ x else x
+
+let py_string s =
+  let escape = function
+    | '"' -> "\\\""
+    | '\\' -> "\\\\"
+    | c when c < ' ' || c = '\127' -> Printf.sprintf "\\x%02x" (Char.code c)
+    | c -> String.make 1 c
+  in
+  "\"" ^ String.concat "" (List.map escape (My_utils.explode s)) ^ "\""
 
 (* -------------------------------------------------- *)
 (* emit_expr                                          *)
 (* -------------------------------------------------- *)
 
-let rec emit_expr (tenv : (string, Checker.ty) Hashtbl.t) (e : expr) : string =
-  let rec is_tuple_expr = function
-    | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
-    | Ident n -> (
-        match Hashtbl.find_opt tenv n with
-        | Some Checker.TTuple -> true
-        | _ -> false)
-    | Binary (a, (Add | Sub), b) -> is_tuple_expr a || is_tuple_expr b
-    | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-    | Binary (a, Div, _) -> is_tuple_expr a
-    | Unary (_, a) -> is_tuple_expr a
-    | IfExpr (_, t, e) -> is_tuple_expr t || is_tuple_expr e
-    | PolarToRec _ | RecToPolar _ -> true
-    | _ -> false
+let is_vector scope e = Checker.infer scope.env scope.bodies e = Checker.TTuple
+
+(* Vectors are lists in Python, so they need a function for each operation. All
+   other operations get brackets, so the order never depends on Python. *)
+let rec emit_expr scope e =
+  let expr = emit_expr scope in
+  let call f args =
+    Printf.sprintf "%s(%s)" f (String.concat ", " (List.map expr args))
   in
+  let infix l op r = Printf.sprintf "(%s %s %s)" (expr l) op (expr r) in
   match e with
-  | Float f -> Printf.sprintf "%g" f
-  | Str s -> Printf.sprintf "\"%s\"" s
+  | Float v -> My_utils.string_of_num v
+  | Str s -> py_string s
   | Bool true -> "True"
   | Bool false -> "False"
-  | Ident "time" -> "time"
-  | Ident "dt" -> "dt"
-  | Ident name -> name
+  | Ident name -> py_name name
+  | Tuple (x, y) -> Printf.sprintf "[%s, %s]" (expr x) (expr y)
   (* ---------- UNARY ---------- *)
-  | Unary (Neg, e) ->
-      let s = emit_expr tenv e in
-      if Hashtbl.find_opt tenv "__tuple_check" = None && is_tuple_expr e then
-        Printf.sprintf "[-(x) for x in (%s)]" s
-      else Printf.sprintf "(-(%s))" s
-  | Unary (Posv, e) ->
-      let s = emit_expr tenv e in
-      if is_tuple_expr e then Printf.sprintf "[(x) for x in (%s)]" s
-      else Printf.sprintf "(%s)" s
-  | Not e -> Printf.sprintf "(not (%s))" (emit_expr tenv e)
+  | Unary (Posv, e) -> expr e
+  | Unary (Neg, e) when is_vector scope e -> call "_negate" [ e ]
+  | Unary (Neg, e) -> Printf.sprintf "(-%s)" (expr e)
+  | Not e -> Printf.sprintf "(not %s)" (expr e)
   (* ---------- FUNCTIONS ---------- *)
-  | Magnitude e -> Printf.sprintf "(length(%s))" (emit_expr tenv e)
-  | PolarToRec e ->
-      let s = emit_expr tenv e in
-      Printf.sprintf
-        "[(%s)[0] * math.cos((%s)[1]), (%s)[0] * math.sin((%s)[1])]" s s s s
-  | RecToPolar e ->
-      let s = emit_expr tenv e in
-      Printf.sprintf
-        "[(length([(%s)[0], (%s)[1]])), math.atan2((%s)[1], (%s)[0])]" s s s s
-  (* ---------- TUPLE DETECTION ---------- *)
-  | Binary (l, Mul, r) ->
-      if is_tuple_expr r then
-        Printf.sprintf "[_sv * (%s) for _sv in (%s)]" (emit_expr tenv l)
-          (emit_expr tenv r)
-      else if is_tuple_expr l then
-        Printf.sprintf "[_sv * (%s) for _sv in (%s)]" (emit_expr tenv r)
-          (emit_expr tenv l)
-      else Printf.sprintf "((%s) * (%s))" (emit_expr tenv l) (emit_expr tenv r)
-  | Binary (l, ((Add | Sub) as op), r) ->
-      let op_s = match op with Add -> "+" | Sub -> "-" | _ -> assert false in
-      if is_tuple_expr l || is_tuple_expr r then
-        Printf.sprintf "[_a %s _b for _a, _b in zip((%s), (%s))]" op_s
-          (emit_expr tenv l) (emit_expr tenv r)
-      else
-        Printf.sprintf "((%s) %s (%s))" (emit_expr tenv l) op_s
-          (emit_expr tenv r)
-  | Binary (l, Div, r) ->
-      if is_tuple_expr l then
-        Printf.sprintf "[_sv / (%s) for _sv in (%s)]" (emit_expr tenv r)
-          (emit_expr tenv l)
-      else Printf.sprintf "((%s) / (%s))" (emit_expr tenv l) (emit_expr tenv r)
-  (* ---------- OTHER BINOPS ---------- *)
-  | Binary (l, op, r) ->
-      let s =
-        match op with
-        | Add -> "+"
-        | Sub -> "-"
-        | Mul -> "*"
-        | Div -> "/"
-        | Gt -> ">"
-        | Lt -> "<"
-        | Ge -> ">="
-        | Le -> "<="
-        | Eq -> "=="
-        | Ne -> "!="
-        | Pow -> "**"
-      in
-      Printf.sprintf "((%s) %s (%s))" (emit_expr tenv l) s (emit_expr tenv r)
-  (* ---------- LOGICAL ---------- *)
-  | Logical (l, And, r) ->
-      Printf.sprintf "((%s) and (%s))" (emit_expr tenv l) (emit_expr tenv r)
-  | Logical (l, Or, r) ->
-      Printf.sprintf "((%s) or (%s))" (emit_expr tenv l) (emit_expr tenv r)
-  (* ---------- TUPLE ---------- *)
-  | Tuple (x, y) ->
-      Printf.sprintf "[(%s), (%s)]" (emit_expr tenv x) (emit_expr tenv y)
-  (* ---------- BODY FIELD ---------- *)
-  | BodyField (e, f) ->
-      let f_s =
-        match f with
-        | Mass -> "mass"
-        | Pos -> "pos"
-        | Vel -> "vel"
-        | Radius -> "radius"
-        | Width -> "width"
-        | Height -> "height"
-        | Force -> "force"
-        | Acceleration -> "accel"
-      in
-      Printf.sprintf "((%s)[\"%s\"])" (emit_expr tenv e) f_s
-  (* ---------- COMPONENT ---------- *)
-  | Component (e, X) -> Printf.sprintf "((%s)[0])" (emit_expr tenv e)
-  | Component (e, Y) -> Printf.sprintf "((%s)[1])" (emit_expr tenv e)
-  (* ---------- IF EXPRESSION ---------- *)
-  | IfExpr (cond, then_e, else_e) ->
-      Printf.sprintf "((%s) if (%s) else (%s))" (emit_expr tenv then_e)
-        (emit_expr tenv cond) (emit_expr tenv else_e)
+  | Magnitude e -> call "_length" [ e ]
+  | PolarToRec e -> call "_polar_to_rec" [ e ]
+  | RecToPolar e -> call "_rec_to_polar" [ e ]
+  (* ---------- BINARY ---------- *)
+  | Binary (l, op, r) -> (
+      match (op, is_vector scope l, is_vector scope r) with
+      | Add, true, _ -> call "_add" [ l; r ]
+      | Sub, true, _ -> call "_subtract" [ l; r ]
+      | Mul, true, _ -> call "_scale" [ l; r ]
+      | Mul, _, true -> call "_scale" [ r; l ]
+      | Div, true, _ -> call "_divide" [ l; r ]
+      (* not "**", which gives a complex number for the root of -1 *)
+      | Pow, _, _ -> call "math.pow" [ l; r ]
+      | Add, _, _ -> infix l "+" r
+      | Sub, _, _ -> infix l "-" r
+      | Mul, _, _ -> infix l "*" r
+      | Div, _, _ -> infix l "/" r
+      | Gt, _, _ -> infix l ">" r
+      | Lt, _, _ -> infix l "<" r
+      | Ge, _, _ -> infix l ">=" r
+      | Le, _, _ -> infix l "<=" r
+      | Eq, _, _ -> infix l "==" r
+      | Ne, _, _ -> infix l "!=" r)
+  | Logical (l, And, r) -> infix l "and" r
+  | Logical (l, Or, r) -> infix l "or" r
+  | IfExpr (cond, t, e) ->
+      Printf.sprintf "(%s if %s else %s)" (expr t) (expr cond) (expr e)
+  (* ---------- BODIES ---------- *)
+  | BodyField (e, f) -> Printf.sprintf "%s.%s" (expr e) (Checker.field_name f)
+  | PropAccess (e, prop) -> Printf.sprintf "%s.p_%s" (expr e) prop
+  | HasTag (e, tag) -> Printf.sprintf "(%s in %s.tags)" (expr tag) (expr e)
+  | Component (e, X) -> expr e ^ "[0]"
+  | Component (e, Y) -> expr e ^ "[1]"
   | Lambda _ -> failwith "codegen: Lambda should not appear in emit_expr"
-  | HasTag (obj_expr, tag_expr) ->
-      let obj_code = emit_expr tenv obj_expr in
-      let tag_code = emit_expr tenv tag_expr in
-      Printf.sprintf "((%s) in (%s)['tags'])" tag_code obj_code
-  | PropAccess (e, prop) ->
-      Printf.sprintf "((%s)[\"properties\"][\"%s\"])" (emit_expr tenv e) prop
+
+(* A value that is stored. A vector gets a copy of its own: after
+   "old = ball.pos", [old] must stay where it is when the ball moves on. *)
+let emit_stored scope e =
+  match e with
+  | Tuple _ -> emit_expr scope e
+  | _ when is_vector scope e -> Printf.sprintf "list(%s)" (emit_expr scope e)
+  | _ -> emit_expr scope e
 
 (* -------------------------------------------------- *)
 (* emit_header                                        *)
 (* -------------------------------------------------- *)
 
-let emit_header tenv (w : window) =
-  emit "# --------------------------------------------------";
-  emit "# Generated by PhySim DSL";
-  emit "# Requirements: pip install pygame";
-  emit "# --------------------------------------------------";
-  emit "import pygame";
-  emit "import math";
-  emit "import sys";
-  emit "import random";
-  emit "import colorsys";
-  emit_blank ();
-  emit "pygame.init()";
-  emit "font = pygame.font.SysFont(None, 24)";
-  emit
-    (Printf.sprintf "WIDTH, HEIGHT = %s, %s" (emit_expr tenv w.width)
-       (emit_expr tenv w.height));
-  emit "screen = pygame.display.set_mode((WIDTH, HEIGHT))";
-  emit "pygame.display.set_caption(\"PhySim Simulation\")";
-  emit "clock  = pygame.time.Clock()";
-  emit_blank ();
-  emit "BG_COLOUR      = (40,  40,  45)";
-  emit "DYNAMIC_COLOUR = (100, 180, 255)";
-  emit "STATIC_COLOUR  = (200, 200, 200)";
-  emit_blank ();
-  emit "def _rand_col():";
-  emit "    h = random.random()";
-  emit "    s = random.uniform(0.6, 0.9)";
-  emit "    v = random.uniform(0.8, 1.0)";
-  emit "    r, g, b = [int(x*255) for x in colorsys.hsv_to_rgb(h, s, v)]";
-  emit "    return (r, g, b)";
-  emit_blank ();
-  emit "# ---- collision helpers ----";
-  emit "def dot(a, b): return a[0]*b[0] + a[1]*b[1]";
-  emit "def sub(a, b): return [a[0]-b[0], a[1]-b[1]]";
-  emit "def length(v): return (v[0]**2 + v[1]**2) ** 0.5";
-  emit "def normalize(v):";
-  emit "    l = length(v)";
-  emit "    return [0,0] if l == 0 else [v[0]/l, v[1]/l]";
-  emit "def _fmt(v):";
-  emit "    if isinstance(v, float) or isinstance(v, int):";
-  emit "        return f'{float(v):.3f}'";
-  emit "    if isinstance(v, list) and len(v) == 2:";
-  emit "        return f'[{float(v[0]):.3f}, {float(v[1]):.3f}]'";
-  emit "    return v";
-  emit "def _collided(a, b, S):";
-  emit "    return (id(a), id(b)) in S or (id(b), id(a)) in S";
+let emit_header source =
+  emit ("# Written by the PhySim compiler from " ^ py_string source);
+  emit "# Needs pygame: python3 -m pip install pygame";
+  Buffer.add_string buf Runtime.code;
+  emit (Printf.sprintf "_source = %s" (py_string source));
+  emit "time = 0.0";
   emit_blank ()
 
 (* -------------------------------------------------- *)
 (* emit_stmt and emit_globals                         *)
 (* -------------------------------------------------- *)
 
-let rec emit_stmt tenv (indent : string) (s : stmt) =
+let rec emit_stmt scope indent s =
+  let expr = emit_expr scope in
   match s with
   | Assign (name, e) ->
-      let rec is_tuple_expr = function
-        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
-        | Ident n -> (
-            match Hashtbl.find_opt tenv n with
-            | Some Checker.TTuple -> true
-            | _ -> false)
-        | Binary (a, (Add | Sub), b) -> is_tuple_expr a && is_tuple_expr b
-        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Div, _) -> is_tuple_expr a
-        | Unary (_, a) -> is_tuple_expr a
-        | _ -> false
-      in
-      if is_tuple_expr e then Hashtbl.replace tenv name Checker.TTuple;
-      emit (Printf.sprintf "%s%s = %s" indent name (emit_expr tenv e))
-  | PropAssign (body_expr, prop, rhs) ->
-      let b = emit_expr tenv body_expr in
-      let v = emit_expr tenv rhs in
-      let rec is_tuple_expr = function
-        | Tuple _ | BodyField (_, (Pos | Vel | Acceleration | Force)) -> true
-        | Ident n -> (
-            match Hashtbl.find_opt tenv n with
-            | Some Checker.TTuple -> true
-            | _ -> false)
-        | Binary (a, (Add | Sub), b) -> is_tuple_expr a && is_tuple_expr b
-        | Binary (a, Mul, b) -> is_tuple_expr a || is_tuple_expr b
-        | Binary (a, Div, _) -> is_tuple_expr a
-        | Unary (_, a) -> is_tuple_expr a
-        | _ -> false
-      in
-      ignore is_tuple_expr;
-      emit
-        (Printf.sprintf "%s(%s)[\"properties\"][\"%s\"] = %s" indent b prop v)
+      emit_from scope e
+        (Printf.sprintf "%s%s = %s" indent (py_name name) (emit_stored scope e));
+      let t = Checker.infer scope.env scope.bodies e in
+      Checker.bind scope.env scope.prog name t
+  | PropAssign (body, prop, e) ->
+      emit_from scope e
+        (Printf.sprintf "%s%s.p_%s = %s" indent (expr body) prop
+           (emit_stored scope e))
   | If (cond, blk, else_blk) -> (
-      emit (Printf.sprintf "%sif %s:" indent (emit_expr tenv cond));
-      if blk = [] then emit (Printf.sprintf "%s    pass" indent)
-      else List.iter (emit_stmt tenv (indent ^ "    ")) blk;
+      emit_from scope cond (Printf.sprintf "%sif %s:" indent (expr cond));
+      emit_block scope (indent ^ "    ") blk;
       match else_blk with
+      | None -> ()
       | Some eb ->
-          emit (Printf.sprintf "%selse:" indent);
-          List.iter (emit_stmt tenv (indent ^ "    ")) eb
-      | None -> ())
-  | Print es ->
-      let format_arg e = Printf.sprintf "_fmt(%s)" (emit_expr tenv e) in
-      let args = String.concat ", " (List.map format_arg es) in
-      emit (Printf.sprintf "%sprint(%s)" indent args)
-  | ForEach (v, cond_opt, b) -> (
-      emit (Printf.sprintf "%sfor %s in _bodies:" indent v);
-      match cond_opt with
-      | None ->
-          if b = [] then emit (Printf.sprintf "%s    pass" indent)
-          else List.iter (emit_stmt tenv (indent ^ "    ")) b
+          emit (indent ^ "else:");
+          emit_block scope (indent ^ "    ") eb)
+  | Print [] -> emit (indent ^ "print()")
+  | Print (first :: _ as es) ->
+      let args = List.map (fun e -> Printf.sprintf "_text(%s)" (expr e)) es in
+      emit_from scope first
+        (Printf.sprintf "%sprint(%s)" indent (String.concat ", " args))
+  | ForEach (v, cond, blk) -> (
+      let env = Hashtbl.copy scope.env in
+      Checker.bind env scope.prog v Checker.TBody;
+      let inner = { scope with env } in
+      emit (Printf.sprintf "%sfor %s in _bodies:" indent (py_name v));
+      match cond with
+      | None -> emit_block inner (indent ^ "    ") blk
       | Some cond ->
-          emit (Printf.sprintf "%s    if %s:" indent (emit_expr tenv cond));
-          if b = [] then emit (Printf.sprintf "%s        pass" indent)
-          else List.iter (emit_stmt tenv (indent ^ "        ")) b)
-  | Impulse (target_expr, vec_expr) ->
-      (* target_expr is an Ident of a body name *)
-      let bname = emit_expr tenv target_expr in
-      let vec = emit_expr tenv vec_expr in
-      emit (Printf.sprintf "%sif %s[\"type\"] == \"dynamic\":" indent bname);
-      emit (Printf.sprintf "%s    _imp = %s" indent vec);
-      emit
-        (Printf.sprintf "%s    %s[\"vel\"][0] += _imp[0] / %s[\"mass\"]" indent
-           bname bname);
-      emit
-        (Printf.sprintf "%s    %s[\"vel\"][1] += _imp[1] / %s[\"mass\"]" indent
-           bname bname)
+          emit_from scope cond
+            (Printf.sprintf "%s    if %s:" indent (emit_expr inner cond));
+          emit_block inner (indent ^ "        ") blk)
+  | Impulse (target, vector) ->
+      emit_from scope vector
+        (Printf.sprintf "%s_impulse(%s, %s)" indent (expr target) (expr vector))
   | OnCollision (v1, v2, blk) ->
-      emit (Printf.sprintf "%sif _collided(%s, %s, _collisions):" indent v1 v2);
-      List.iter (emit_stmt tenv (indent ^ "    ")) blk
+      emit
+        (Printf.sprintf "%sif frozenset((%s, %s)) in _collisions:" indent
+           (py_name v1) (py_name v2));
+      emit_block scope (indent ^ "    ") blk
 
-let emit_globals tenv (globals : stmt list) =
+(* variables of a block end with the block, as in the checker *)
+and emit_block scope indent stmts =
+  let inner = { scope with env = Hashtbl.copy scope.env } in
+  if stmts = [] then emit (indent ^ "pass")
+  else List.iter (emit_stmt inner indent) stmts
+
+let emit_globals scope globals =
   if globals <> [] then begin
     emit "# ---- globals ----";
-    List.iter (emit_stmt tenv "") globals;
+    List.iter (emit_stmt scope "") globals;
     emit_blank ()
   end
 
@@ -285,672 +230,185 @@ let emit_globals tenv (globals : stmt list) =
 (* emit_body                                          *)
 (* -------------------------------------------------- *)
 
-let emit_body tenv (b : body) =
-  let mass_str =
-    match b.mass with Some m -> emit_expr tenv m | None -> "0.0"
-  in
-  let pos_str = emit_expr tenv b.pos in
-  let vel_str =
-    match b.vel with Some v -> emit_expr tenv v | None -> "[0.0, 0.0]"
-  in
-  let type_str =
-    match b.body_type with Dynamic -> "\"dynamic\"" | Static -> "\"static\""
-  in
-  let shape_lines =
-    match b.shape with
-    | Circle r ->
-        [
-          "\"shape\" : \"circle\",";
-          Printf.sprintf "\"radius\" : %s," (emit_expr tenv r);
-        ]
-    | Rectangle (w, h) ->
-        [
-          "\"shape\" : \"rectangle\",";
-          Printf.sprintf "\"width\" : %s," (emit_expr tenv w);
-          Printf.sprintf "\"height\" : %s," (emit_expr tenv h);
-        ]
-  in
-  let label =
-    match b.body_type with Dynamic -> "dynamic" | Static -> "static"
-  in
-  emit (Printf.sprintf "# %s (%s)" b.name label);
-  emit (Printf.sprintf "%s = {" b.name);
-  emit (Printf.sprintf "    \"mass\"   : %s," mass_str);
-  emit (Printf.sprintf "    \"pos\"    : %s," pos_str);
-  emit (Printf.sprintf "    \"vel\"    : %s," vel_str);
-  emit (Printf.sprintf "    \"type\"   : %s," type_str);
-  emit "    \"_color\" : _rand_col(),";
-  emit "    \"force\"  : [0.0, 0.0],";
-  emit "    \"accel\"  : [0.0, 0.0],";
-  emit
-    (Printf.sprintf "    \"restitution\" : %s," (emit_expr tenv b.restitution));
+let palette =
+  [|
+    "(255, 196, 61)";
+    "(86, 180, 255)";
+    "(255, 107, 107)";
+    "(94, 220, 150)";
+    "(177, 140, 255)";
+    "(255, 146, 64)";
+    "(64, 214, 214)";
+    "(255, 138, 200)";
+    "(190, 226, 80)";
+    "(226, 232, 240)";
+  |]
 
-  (* --- NEW: CUSTOM PROPERTIES --- *)
-  emit "    \"properties\" : {";
-  List.iter
-    (fun (name, expr) ->
-      emit (Printf.sprintf "        \"%s\" : %s," name (emit_expr tenv expr)))
-    b.properties;
-  emit "    },";
+(* Floors and walls are grey, all other bodies take the colours in turn. *)
+let colours bodies =
+  let next = ref (-1) in
+  List.map
+    (fun b ->
+      match (b.shape, b.body_type) with
+      | Rectangle _, Static -> "(110, 116, 130)"
+      | _ ->
+          incr next;
+          palette.(!next mod Array.length palette))
+    bodies
 
-  (* --- NEW: TAGS --- *)
-  let tags_code =
-    "[" ^ String.concat ", " (List.map (emit_expr tenv) b.tags) ^ "]"
+let emit_body scope colour (b : body) =
+  let field name text = emit (Printf.sprintf "    %s=%s," name text) in
+  let field_from name e =
+    emit_from scope e (Printf.sprintf "    %s=%s," name (emit_stored scope e))
   in
-  emit (Printf.sprintf "    \"tags\": %s," tags_code);
+  emit (Printf.sprintf "%s = _Body(" (py_name b.name));
+  field "name" (py_string b.name);
+  field "colour" colour;
+  (match b.shape with
+  | Circle r ->
+      field "shape" "\"circle\"";
+      field_from "radius" r
+  | Rectangle (w, h) ->
+      field "shape" "\"box\"";
+      field_from "width" w;
+      field_from "height" h);
+  (match b.body_type with
+  | Dynamic -> field "type" "\"dynamic\""
+  | Static -> field "type" "\"static\"");
+  field_from "mass" (Option.value b.mass ~default:(Float 0.0));
+  field_from "pos" b.pos;
+  field_from "vel" (Option.value b.vel ~default:(Tuple (Float 0.0, Float 0.0)));
+  field_from "restitution" b.restitution;
+  let tags = List.map (emit_expr scope) b.tags in
+  field "tags" (Printf.sprintf "[%s]" (String.concat ", " tags));
+  List.iter (fun (name, e) -> field_from ("p_" ^ name) e) b.properties;
+  emit ")";
+  emit_blank ()
 
-  (* --- SHAPE LOGIC --- *)
-  List.iter (fun line -> emit ("    " ^ line)) shape_lines;
-  emit "}";
+let emit_bodies scope bodies =
+  emit "# ---- bodies ----";
+  List.iter2 (emit_body scope) (colours bodies) bodies;
+  let names = List.map (fun b -> py_name b.name) bodies in
+  emit (Printf.sprintf "_bodies = [%s]" (String.concat ", " names));
+  emit "_dynamic = [_b for _b in _bodies if _b.type == \"dynamic\"]";
   emit_blank ()
 
 (* -------------------------------------------------- *)
 (* emit_force                                         *)
 (* -------------------------------------------------- *)
 
-let emit_force tenv (i : int) (f : force) =
-  let fname = Printf.sprintf "force_%d" i in
-  let p1, _p2, body_expr =
+let emit_force scope i f =
+  let param, body_expr =
     match f.lambda with
-    | Lambda (a, b, e) -> (a, b, e)
-    | _ ->
-        failwith
-          (Printf.sprintf
-             "Logic Error in Force #%d: The force definition is missing its \
-              parameters or body expression. Ensure it follows the \
-              '{(b){...}}' syntax."
-             (i + 1))
+    | Lambda (param, _, e) -> (param, e)
+    | _ -> failwith "codegen: a force needs a lambda"
   in
-  emit (Printf.sprintf "# force function %d" i);
-  emit (Printf.sprintf "def %s(%s, time):" fname p1);
-  emit (Printf.sprintf "    return %s" (emit_expr tenv body_expr));
+  let env, bodies =
+    Checker.force_scope scope.env scope.bodies scope.prog f param
+  in
+  let inner = { scope with env; bodies } in
+  emit (Printf.sprintf "def _force_%d(%s, time):" i (py_name param));
+  emit_from scope body_expr ("    return " ^ emit_expr inner body_expr);
   emit_blank ();
-  (fname, f.targets)
+
+  (* the bodies it acts on: all, those it names, or those with one of its tags *)
+  let is_dynamic name =
+    List.exists
+      (fun b -> b.name = name && b.body_type = Dynamic)
+      scope.prog.bodies
+  in
+  let list_of texts = Printf.sprintf "[%s]" (String.concat ", " texts) in
+  let named =
+    Option.value f.targets ~default:[]
+    |> List.filter is_dynamic |> List.map py_name |> list_of
+  in
+  let targets =
+    match (f.targets, f.target_tags) with
+    | None, None -> "_dynamic"
+    | _, None -> named
+    | _, Some tags ->
+        Printf.sprintf
+          "[_b for _b in _dynamic if _b in %s or any(_t in _b.tags for _t in \
+           %s)]"
+          named
+          (list_of (List.map (emit_expr scope) tags))
+  in
+  emit (Printf.sprintf "_forces.append((_force_%d, %s))" i targets);
+  emit_blank ()
+
+let emit_forces scope forces =
+  emit "# ---- forces ----";
+  emit "_forces = []";
+  emit_blank ();
+  List.iteri (emit_force scope) forces
 
 (* -------------------------------------------------- *)
-(* emit_simulation — the main while loop              *)
+(* emit_simulation: the main loop                     *)
 (* -------------------------------------------------- *)
 
-let emit_simulation tenv (r : run) (bodies : body list)
-    (forces : (string * string list option) list) =
-  let dyn = List.filter (fun b -> b.body_type = Dynamic) bodies in
-
+let emit_simulation scope options (window : window) (r : run) =
+  let pixels = function
+    | Float v -> string_of_int (int_of_float v)
+    | _ -> "0"
+  in
   emit "# ---- simulation loop ----";
-  emit (Printf.sprintf "dt    = %s" (emit_expr tenv r.dt));
-  emit (Printf.sprintf "steps = int(%s)" (emit_expr tenv r.steps));
-  emit "step  = 0";
-  emit "time  = 0.0";
-  emit_blank ();
-  emit "running = True";
-  emit "while running and step < steps:";
-  emit "    step += 1";
-  emit "    time  = step * dt";
-  emit_blank ();
-
-  (* quit event *)
-  emit "    for event in pygame.event.get():";
-  emit "        if event.type == pygame.QUIT:";
-  emit "            pygame.quit()";
-  emit "            sys.exit()";
-  emit_blank ();
-
-  (* apply forces *)
-  emit "    # reset forces";
-  List.iter
-    (fun b -> emit (Printf.sprintf "    %s[\"force\"] = [0.0, 0.0]" b.name))
-    bodies;
-  emit_blank ();
-
-  emit "    # apply forces";
-  List.iter
-    (fun (fname, targets) ->
-      let target_names =
-        match targets with
-        | None -> List.map (fun b -> b.name) dyn
-        | Some names -> names
-      in
-      List.iter
-        (fun bname ->
-          emit (Printf.sprintf "    fx, fy = %s(%s, time)" fname bname);
-
-          (* accumulate force *)
-          emit (Printf.sprintf "    if %s[\"type\"] == \"dynamic\":" bname);
-          emit (Printf.sprintf "        %s[\"force\"][0] += fx" bname);
-          emit (Printf.sprintf "        %s[\"force\"][1] += fy" bname))
-        target_names)
-    forces;
-  emit_blank ();
-
-  emit "    # compute acceleration";
-  List.iter
-    (fun b ->
-      emit (Printf.sprintf "    if %s[\"type\"] == \"dynamic\":" b.name);
-      emit
-        (Printf.sprintf
-           "        %s[\"accel\"][0] = %s[\"force\"][0] / %s[\"mass\"]" b.name
-           b.name b.name);
-      emit
-        (Printf.sprintf
-           "        %s[\"accel\"][1] = %s[\"force\"][1] / %s[\"mass\"]" b.name
-           b.name b.name))
-    dyn;
-  emit_blank ();
-
-  emit "    # update velocity";
-  List.iter
-    (fun b ->
-      emit
-        (Printf.sprintf "    %s[\"vel\"][0] += %s[\"accel\"][0] * dt" b.name
-           b.name);
-      emit
-        (Printf.sprintf "    %s[\"vel\"][1] += %s[\"accel\"][1] * dt" b.name
-           b.name))
-    dyn;
-  emit_blank ();
-
-  (* update positions *)
-  emit "    # update positions";
-  List.iter
-    (fun b ->
-      emit
-        (Printf.sprintf "    %s[\"pos\"][0] += %s[\"vel\"][0] * dt" b.name
-           b.name);
-      emit
-        (Printf.sprintf "    %s[\"pos\"][1] += %s[\"vel\"][1] * dt" b.name
-           b.name))
-    dyn;
-
-  emit "    # collision detection and elastic response";
-  emit "    _collisions = set()";
+  emit (Printf.sprintf "dt = %s" (emit_expr scope r.dt));
   emit
-    ("    _bodies = ["
-    ^ String.concat ", " (List.map (fun b -> b.name) bodies)
-    ^ "]");
-  emit "    for _i in range(len(_bodies)):";
-  emit "        for _j in range(_i+1, len(_bodies)):";
-  emit "            _b1 = _bodies[_i]";
-  emit "            _b2 = _bodies[_j]";
-  emit "            _e=(_b1[\"restitution\"]+_b2[\"restitution\"])/2";
+    (Printf.sprintf "_screen, _font = _open_window(%s, %s)"
+       (pixels window.width) (pixels window.height));
+  emit "_clock = pygame.time.Clock()";
+  if options.verlet then emit "_accelerate(_dynamic, _forces, time)";
   emit
-    "            if _b1[\"type\"] == \"static\" and _b2[\"type\"] == \
-     \"static\":";
-  emit "                continue";
-  emit_blank ();
-
-  (* ---- circle-circle ---- *)
-  emit
-    "            if _b1[\"shape\"] == \"circle\" and _b2[\"shape\"] == \
-     \"circle\":";
-  emit "                _dx = _b2[\"pos\"][0] - _b1[\"pos\"][0]";
-  emit "                _dy = _b2[\"pos\"][1] - _b1[\"pos\"][1]";
-  emit "                _dist = (_dx*_dx + _dy*_dy) ** 0.5";
-  emit "                _min_d = _b1[\"radius\"] + _b2[\"radius\"]";
-  emit "                if 0 < _dist < _min_d:";
-  emit "                    _nx, _ny = _dx / _dist, _dy / _dist";
-  emit "                    _v1n = _b1[\"vel\"][0]*_nx + _b1[\"vel\"][1]*_ny";
-  emit "                    _v2n = _b2[\"vel\"][0]*_nx + _b2[\"vel\"][1]*_ny";
-  emit "                    if _v1n - _v2n > 0:";
-  emit "                        _collisions.add((id(_b1), id(_b2)))";
-  emit "                        _overlap = _min_d - _dist";
-  emit
-    "                        if _b1[\"type\"] == \"dynamic\" and _b2[\"type\"] \
-     == \"dynamic\":";
-  emit "                            _b1[\"pos\"][0] -= _nx * _overlap * 0.5";
-  emit "                            _b1[\"pos\"][1] -= _ny * _overlap * 0.5";
-  emit "                            _b2[\"pos\"][0] += _nx * _overlap * 0.5";
-  emit "                            _b2[\"pos\"][1] += _ny * _overlap * 0.5";
-  emit "                        elif _b1[\"type\"] == \"dynamic\":";
-  emit "                            _b1[\"pos\"][0] -= _nx * _overlap";
-  emit "                            _b1[\"pos\"][1] -= _ny * _overlap";
-  emit "                        else:";
-  emit "                            _b2[\"pos\"][0] += _nx * _overlap";
-  emit "                            _b2[\"pos\"][1] += _ny * _overlap";
-  emit
-    "                        _m1 = _b1[\"mass\"] if _b1[\"type\"] == \
-     \"dynamic\" else 1e12";
-  emit
-    "                        _m2 = _b2[\"mass\"] if _b2[\"type\"] == \
-     \"dynamic\" else 1e12";
-  emit
-    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / \
-     (_m1+_m2)";
-  emit
-    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / \
-     (_m1+_m2)";
-  emit "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx";
-  emit "                        _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
-  emit "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx";
-  emit "                        _b2[\"vel\"][1] += (_nv2 - _v2n) * _ny";
-
-  (* ---- rect-rect ---- *)
-  emit
-    "            elif _b1[\"shape\"] == \"rectangle\" and _b2[\"shape\"] == \
-     \"rectangle\":";
-  emit "                _dx = _b2[\"pos\"][0] - _b1[\"pos\"][0]";
-  emit "                _dy = _b2[\"pos\"][1] - _b1[\"pos\"][1]";
-  emit "                _ox = (_b1[\"width\"] + _b2[\"width\"]) / 2 - abs(_dx)";
-  emit
-    "                _oy = (_b1[\"height\"] + _b2[\"height\"]) / 2 - abs(_dy)";
-  emit "                if _ox > 0 and _oy > 0:";
-  emit
-    "                    _nx, _ny = (1.0 if _dx > 0 else -1.0, 0.0) if _ox < \
-     _oy else (0.0, 1.0 if _dy > 0 else -1.0)";
-  emit "                    _overlap = _ox if _ox < _oy else _oy";
-  emit "                    _v1n = _b1[\"vel\"][0]*_nx + _b1[\"vel\"][1]*_ny";
-  emit "                    _v2n = _b2[\"vel\"][0]*_nx + _b2[\"vel\"][1]*_ny";
-  emit "                    if _v1n - _v2n > 0:";
-  emit "                        _collisions.add((id(_b1), id(_b2)))";
-  emit
-    "                        if _b1[\"type\"] == \"dynamic\" and _b2[\"type\"] \
-     == \"dynamic\":";
-  emit "                            _b1[\"pos\"][0] -= _nx * _overlap * 0.5";
-  emit "                            _b1[\"pos\"][1] -= _ny * _overlap * 0.5";
-  emit "                            _b2[\"pos\"][0] += _nx * _overlap * 0.5";
-  emit "                            _b2[\"pos\"][1] += _ny * _overlap * 0.5";
-  emit "                        elif _b1[\"type\"] == \"dynamic\":";
-  emit "                            _b1[\"pos\"][0] -= _nx * _overlap";
-  emit "                            _b1[\"pos\"][1] -= _ny * _overlap";
-  emit "                        else:";
-  emit "                            _b2[\"pos\"][0] += _nx * _overlap";
-  emit "                            _b2[\"pos\"][1] += _ny * _overlap";
-  emit
-    "                        _m1, _m2 = (_b1[\"mass\"] if _b1[\"type\"] == \
-     \"dynamic\" else 1e12, _b2[\"mass\"] if _b2[\"type\"] == \"dynamic\" else \
-     1e12)";
-  emit
-    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / \
-     (_m1+_m2)";
-  emit
-    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / \
-     (_m1+_m2)";
-  emit "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx";
-  emit "                        _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
-  emit "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx";
-  emit "                        _b2[\"vel\"][1] += (_nv2 - _v2n) * _ny";
-
-  (* ---- circle-rect ---- *)
-  emit "            else:";
-  emit "                if _b1[\"shape\"] == \"rectangle\": _b1, _b2 = _b2, _b1";
-  emit
-    "                _clx = max(_b2[\"pos\"][0]-_b2[\"width\"]/2, \
-     min(_b1[\"pos\"][0], _b2[\"pos\"][0]+_b2[\"width\"]/2))";
-  emit
-    "                _cly = max(_b2[\"pos\"][1]-_b2[\"height\"]/2, \
-     min(_b1[\"pos\"][1], _b2[\"pos\"][1]+_b2[\"height\"]/2))";
-  emit
-    "                _dx, _dy = _b1[\"pos\"][0] - _clx, _b1[\"pos\"][1] - _cly";
-  emit "                _dist = (_dx*_dx + _dy*_dy)**0.5";
-  emit "                if 0 < _dist < _b1[\"radius\"]:";
-  emit "                    _nx, _ny = _dx / _dist, _dy / _dist";
-  emit "                    _v1n = _b1[\"vel\"][0]*_nx + _b1[\"vel\"][1]*_ny";
-  emit
-    "                    _v2n = (_b2[\"vel\"][0]*_nx + _b2[\"vel\"][1]*_ny) if \
-     _b2[\"type\"] == \"dynamic\" else 0.0";
-  emit "                    if _v1n - _v2n < 0:";
-  emit "                        _collisions.add((id(_b1), id(_b2)))";
-  emit "                        _overlap = _b1[\"radius\"] - _dist";
-  emit
-    "                        if _b1[\"type\"] == \"dynamic\" and _b2[\"type\"] \
-     == \"dynamic\":";
-  emit
-    "                            _b1[\"pos\"][0] += _nx * _overlap * 0.5; \
-     _b1[\"pos\"][1] += _ny * _overlap * 0.5";
-  emit
-    "                            _b2[\"pos\"][0] -= _nx * _overlap * 0.5; \
-     _b2[\"pos\"][1] -= _ny * _overlap * 0.5";
-  emit "                        elif _b1[\"type\"] == \"dynamic\":";
-  emit
-    "                            _b1[\"pos\"][0] += _nx * _overlap; \
-     _b1[\"pos\"][1] += _ny * _overlap";
-  emit "                        else:";
-  emit
-    "                            _b2[\"pos\"][0] -= _nx * _overlap; \
-     _b2[\"pos\"][1] -= _ny * _overlap";
-  emit
-    "                        _m1, _m2 = (_b1[\"mass\"] if _b1[\"type\"] == \
-     \"dynamic\" else 1e12, _b2[\"mass\"] if _b2[\"type\"] == \"dynamic\" else \
-     1e12)";
-  emit
-    "                        _nv1 = (_v1n*(_m1 - _e*_m2) + (1+_e)*_m2*_v2n) / \
-     (_m1+_m2)";
-  emit
-    "                        _nv2 = (_v2n*(_m2 - _e*_m1) + (1+_e)*_m1*_v1n) / \
-     (_m1+_m2)";
-  emit
-    "                        _b1[\"vel\"][0] += (_nv1 - _v1n) * _nx; \
-     _b1[\"vel\"][1] += (_nv1 - _v1n) * _ny";
-  emit
-    "                        _b2[\"vel\"][0] += (_nv2 - _v2n) * _nx; \
-     _b2[\"vel\"][1] += (_nv2 - _v2n) * _ny";
-  emit_blank ();
-
-  (* run block statements *)
-  let non_collision_stmts = r.body in
-  if non_collision_stmts <> [] then begin
-    emit "    # run block statements";
-    List.iter (emit_stmt tenv "    ") non_collision_stmts;
-    emit_blank ()
+    (Printf.sprintf "for _step in range(1, int(%s) + 1):"
+       (emit_expr scope r.steps));
+  emit "    time = _step * dt";
+  emit "    _check_window()";
+  if options.verlet then begin
+    (* velocity Verlet: one half of the change of velocity comes from the
+       forces before the move, the other half from those after it *)
+    emit "    _change_velocities(_dynamic, dt / 2)";
+    emit "    _move(_dynamic, dt)";
+    emit "    _accelerate(_dynamic, _forces, time)";
+    emit "    _change_velocities(_dynamic, dt / 2)"
+  end
+  else begin
+    (* semi-implicit Euler: the bodies move with their new velocities *)
+    emit "    _accelerate(_dynamic, _forces, time)";
+    emit "    _change_velocities(_dynamic, dt)";
+    emit "    _move(_dynamic, dt)"
   end;
-
-  (* draw *)
-  emit "    # draw";
-  emit "    screen.fill(BG_COLOUR)";
-  List.iter
-    (fun b ->
-      let colour = Printf.sprintf "%s[\"_color\"]" b.name in
-      emit (Printf.sprintf "    if %s[\"shape\"] == \"circle\":" b.name);
-      emit
-        (Printf.sprintf
-           "        pygame.draw.circle(screen, %s, (int(%s[\"pos\"][0]), \
-            HEIGHT - int(%s[\"pos\"][1])), int(%s[\"radius\"]))"
-           colour b.name b.name b.name);
-
-      emit (Printf.sprintf "    elif %s[\"shape\"] == \"rectangle\":" b.name);
-      emit
-        (Printf.sprintf
-           "        rect = pygame.Rect(int(%s[\"pos\"][0] - %s[\"width\"] / \
-            2), HEIGHT - int(%s[\"pos\"][1] + %s[\"height\"] / 2), \
-            int(%s[\"width\"]), int(%s[\"height\"]))"
-           b.name b.name b.name b.name b.name b.name);
-
-      emit (Printf.sprintf "        pygame.draw.rect(screen, %s, rect)" colour))
-    bodies;
-  emit_blank ();
-  emit "    # draw time";
-  emit "    time_text = font.render(f'Time: {time:.2f}', True, (255,255,0))";
-  emit "    text_rect = time_text.get_rect(topleft=(10,10))";
-  emit "    pygame.draw.rect(screen, (0,0,0), text_rect.inflate(10,10))";
-  emit "    screen.blit(time_text, (10, 10))";
-  emit "    pygame.display.flip()";
-  emit "    clock.tick(int(1/dt))";
+  emit "    _collisions = _collide(_bodies, dt)";
+  if r.body <> [] then begin
+    emit "    # run block";
+    emit_block scope "    " r.body
+  end;
+  emit
+    (Printf.sprintf "    _show(_screen, _font, _bodies, time, trails=%s)"
+       (if options.trails then "True" else "False"));
+  emit "    _clock.tick(min(1000.0, 1 / dt))";
   emit_blank ();
 
   (* keep window open after simulation ends *)
   emit "# keep window open when done";
   emit "while True:";
-  emit "    for event in pygame.event.get():";
-  emit "        if event.type == pygame.QUIT:";
-  emit "            pygame.quit()";
-  emit "            sys.exit()"
+  emit "    _check_window()";
+  emit "    _clock.tick(30)"
 
 (* -------------------------------------------------- *)
 (* Main entry point                                   *)
 (* -------------------------------------------------- *)
 
-let generate (prog : program) : unit =
+(* [source] is the name of the PhySim file, for messages at run time *)
+let generate ?(options = default_options) ?(line_of = fun _ -> None) ~source
+    (prog : program) : string =
   Buffer.clear buf;
-  let tenv : (string, Checker.ty) Hashtbl.t = Hashtbl.create 16 in
-
-  (* 1. Get the names as a StringSet.t for the Checker.infer calls *)
-  let bodies_set = Checker.get_body_set prog in
-
-  (* 2. Initialize global types *)
-  List.iter
-    (function
-      | Assign (n, e) ->
-          Hashtbl.replace tenv n (Checker.infer tenv bodies_set prog e)
-      | _ -> ())
-    prog.globals;
-
-  (* ... existing emit calls ... *)
-  emit_header tenv prog.window;
-  emit_globals tenv prog.globals;
-  emit "# ---- bodies ----";
-  List.iter (emit_body tenv) prog.bodies;
-  emit "# ---- forces ----";
-  let force_info = List.mapi (emit_force tenv) prog.forces in
-
-  (* 3. Pass the original bodies list to the simulation loop *)
-  emit_simulation tenv prog.run prog.bodies force_info;
-
-  let code = get_code () in
-  write_output code;
-  print_endline "output.py written to generated/output.py"
-(* -------------------------------------------------- *)
-(* Hardcoded test program                             *)
-(* -------------------------------------------------- *)
-
-(* -------------------------------------------------- *)
-(* Hardcoded test programs                            *)
-(* -------------------------------------------------- *)
-
-let test_program : program =
-  {
-    window = { width = Float 800.0; height = Float 600.0 };
-    globals = [];
-    bodies =
-      [
-        {
-          name = "moon";
-          body_type = Dynamic;
-          mass = Some (Float 1.0);
-          pos = Tuple (Float 200.0, Float 100.0);
-          vel = Some (Tuple (Float 50.0, Float 0.0));
-          shape = Circle (Float 15.0);
-          restitution = Float 1.0;
-          tags = [];
-          properties = [];
-        };
-        {
-          name = "earth";
-          body_type = Static;
-          mass = None;
-          pos = Tuple (Float 400.0, Float 400.0);
-          vel = None;
-          shape = Circle (Float 40.0);
-          restitution = Float 1.0;
-          tags = [];
-          properties = [];
-        };
-      ];
-    forces =
-      [
-        {
-          lambda =
-            Lambda
-              ( "b1",
-                "b2",
-                Tuple
-                  ( Float 0.0,
-                    Unary
-                      ( Neg,
-                        Binary (Float 9.8, Mul, BodyField (Ident "b1", Mass)) )
-                  ) );
-          targets = Some [ "moon" ];
-          target_tags = None;
-        };
-      ];
-    run = { steps = Float 3000.0; dt = Float 0.016; body = [] };
-  }
-
-let test_gravity : program =
-  {
-    window = { width = Float 800.0; height = Float 600.0 };
-    globals = [];
-    bodies =
-      [
-        {
-          name = "ball";
-          body_type = Dynamic;
-          mass = Some (Float 1.0);
-          pos = Tuple (Float 400.0, Float 50.0);
-          vel = Some (Tuple (Float 0.0, Float 0.0));
-          shape = Circle (Float 15.0);
-          restitution = Float 1.0;
-          tags = [];
-          properties = [];
-        };
-        {
-          name = "floor";
-          body_type = Static;
-          mass = None;
-          pos = Tuple (Float 400.0, Float 570.0);
-          vel = None;
-          shape = Circle (Float 10.0);
-          restitution = Float 1.0;
-          tags = [];
-          properties = [];
-        };
-      ];
-    forces =
-      [
-        {
-          lambda =
-            Lambda
-              ( "b1",
-                "b2",
-                Tuple
-                  ( Float 0.0,
-                    Unary
-                      ( Neg,
-                        Binary (Float 9.8, Mul, BodyField (Ident "b1", Mass)) )
-                  ) );
-          targets = Some [ "ball" ];
-          target_tags = None;
-        };
-      ];
-    run = { steps = Float 3000.0; dt = Float 0.016; body = [] };
-  }
-
-let test_two_balls : program =
-  {
-    window = { width = Float 800.0; height = Float 600.0 };
-    globals = [];
-    bodies =
-      [
-        {
-          name = "ball1";
-          body_type = Dynamic;
-          mass = Some (Float 1.0);
-          pos = Tuple (Float 100.0, Float 300.0);
-          vel = Some (Tuple (Float 80.0, Float 0.0));
-          shape = Circle (Float 20.0);
-          restitution = Float 1.0;
-          tags = [];
-          properties = [];
-        };
-        {
-          name = "ball2";
-          body_type = Dynamic;
-          mass = Some (Float 1.0);
-          pos = Tuple (Float 700.0, Float 300.0);
-          vel = Some (Tuple (Float 0.0, Float 0.0));
-          shape = Circle (Float 20.0);
-          restitution = Float 1.0;
-          tags = [];
-          properties = [];
-        };
-      ];
-    forces =
-      [
-        {
-          lambda =
-            Lambda
-              ( "b1",
-                "b2",
-                Tuple
-                  ( Float 0.0,
-                    Unary
-                      ( Neg,
-                        Binary (Float 9.8, Mul, BodyField (Ident "b1", Mass)) )
-                  ) );
-          targets = None;
-          target_tags = None;
-        };
-      ];
-    run = { steps = Float 3000.0; dt = Float 0.016; body = [] };
-  }
-
-let test_if_condition : program =
-  {
-    window = { width = Float 800.0; height = Float 600.0 };
-    globals = [];
-    bodies =
-      [
-        {
-          name = "rocket";
-          body_type = Dynamic;
-          mass = Some (Float 1.0);
-          pos = Tuple (Float 400.0, Float 500.0);
-          vel = Some (Tuple (Float 0.0, Float 0.0));
-          shape = Circle (Float 12.0);
-          restitution = Float 1.0;
-          tags = [];
-          properties = [];
-        };
-      ];
-    forces =
-      [
-        {
-          lambda =
-            Lambda
-              ( "b1",
-                "b2",
-                IfExpr
-                  ( Binary (Ident "time", Lt, Float 2.0),
-                    Tuple (Float 0.0, Float 50.0),
-                    Tuple
-                      ( Float 0.0,
-                        Unary
-                          ( Neg,
-                            Binary (Float 9.8, Mul, BodyField (Ident "b1", Mass))
-                          ) ) ) );
-          targets = Some [ "rocket" ];
-          target_tags = None;
-        };
-      ];
-    run = { steps = Float 5000.0; dt = Float 0.016; body = [] };
-  }
-
-let test_globals : program =
-  {
-    window = { width = Float 800.0; height = Float 600.0 };
-    globals = [ Assign ("gravity", Float 9.8); Assign ("drag", Float 0.1) ];
-    bodies =
-      [
-        {
-          name = "planet";
-          body_type = Dynamic;
-          mass = Some (Float 2.0);
-          pos = Tuple (Float 300.0, Float 100.0);
-          vel = Some (Tuple (Float 30.0, Float 0.0));
-          shape = Circle (Float 18.0);
-          restitution = Float 1.0;
-          tags = [];
-          properties = [];
-        };
-        {
-          name = "sun";
-          body_type = Static;
-          mass = None;
-          pos = Tuple (Float 400.0, Float 300.0);
-          vel = None;
-          shape = Circle (Float 35.0);
-          restitution = Float 1.0;
-          tags = [];
-          properties = [];
-        };
-      ];
-    forces =
-      [
-        {
-          lambda =
-            Lambda
-              ( "b1",
-                "b2",
-                Tuple
-                  ( Float 0.0,
-                    Unary
-                      ( Neg,
-                        Binary
-                          (Ident "gravity", Mul, BodyField (Ident "b1", Mass))
-                      ) ) );
-          targets = Some [ "planet" ];
-          target_tags = None;
-        };
-      ];
-    run = { steps = Float 3000.0; dt = Float 0.016; body = [] };
-  }
-(* 
-(* Change this line to switch between tests *)
-let () = generate test_two_balls *)
+  let env = Checker.declared_types prog in
+  let scope = { prog; env; bodies = Checker.get_body_set prog; line_of } in
+  emit_header source;
+  emit_globals scope prog.globals;
+  emit_bodies scope prog.bodies;
+  emit_forces scope prog.forces;
+  Hashtbl.replace env "time" Checker.TNum;
+  Hashtbl.replace env "dt" Checker.TNum;
+  emit_simulation scope options prog.window prog.run;
+  get_code ()
