@@ -1,45 +1,42 @@
-name: OCaml CI
+name: CI
+
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
+
+defaults:
+  run:
+    working-directory: my-dsl
+
 jobs:
-  test:
+  compiler:
     runs-on: ubuntu-latest
-    container:
-      image: ocaml/opam:ubuntu-22.04-ocaml-5.2
-      options: --user root
-    env:
-      OPAMROOT: /home/opam/.opam
-      OPAMROOTISOK: 1
-    defaults:
-      run:
-        working-directory: my-dsl
     steps:
-      - uses: actions/checkout@v4
-      - name: Restore opam cache
-        id: opam-test-cache
-        uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: ocaml/setup-ocaml@v3
         with:
-          path: /home/opam/.opam
-          key: opam-test-${{ runner.os }}-ocaml-5.2-v2
-          restore-keys: |
-            opam-test-${{ runner.os }}-ocaml-5.2-
-            opam-test-${{ runner.os }}-
-      - name: Restore dune cache
-        uses: actions/cache@v4
+          ocaml-compiler: 4.14.x
+          opam-pin: false
+      - run: opam install . --deps-only --with-test --yes
+      - run: opam install ocamlformat.0.28.1 --yes
+      - run: opam exec -- dune build
+      - run: opam exec -- dune build @fmt
+      - run: opam exec -- dune runtest
+
+  # Compiles and runs all examples and some hundred random programs,
+  # without a window
+  generated-programs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ocaml/setup-ocaml@v3
         with:
-          path: ~/.cache/dune
-          key: dune-${{ runner.os }}-${{ hashFiles('**/*.ml', '**/*.mli') }}
-          restore-keys: dune-${{ runner.os }}-
-      - name: Install dependencies
-        run: opam install dune ounit2 ocamlformat merlin ocaml-lsp-server -y
-      - name: Build
-        run: opam exec -- dune build
-      - name: Lint (ocamlformat)
-        run: |
-          opam exec -- ocamlformat --check lib/*.ml bin/*.ml test/*.ml \
-          || (echo "Fix with: ocamlformat --inplace lib/*.ml bin/*.ml test/*.ml" && exit 1)
-      - name: Run tests
-        run: opam exec -- dune runtest
+          ocaml-compiler: 4.14.x
+          opam-pin: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: opam install . --deps-only --with-test --yes
+      - run: pip install pygame==2.6.1
+      - run: opam exec -- dune build
+      - run: python test/test_generated.py

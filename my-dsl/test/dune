@@ -12,3 +12,40 @@
  (name test_my_checker)
  (modules test_my_checker)
  (libraries my_dsl ounit2))
+
+(test
+ (name test_repairs)
+ (modules test_repairs)
+ (libraries my_dsl ounit2))
+
+(test
+ (name test_language)
+ (modules test_language)
+ (libraries my_dsl ounit2))
+
+; random programs, used by the two stanzas below
+
+(library
+ (name random_programs)
+ (wrapped false)
+ (modules random_program evaluate)
+ (libraries my_dsl))
+
+(test
+ (name test_fuzz)
+ (modules test_fuzz)
+ (deps
+  (glob_files ../examples/*.phys))
+ (libraries my_dsl random_programs ounit2))
+
+; writes programs for test_generated.py
+
+(executable
+ (name write_programs)
+ (modules write_programs)
+ (libraries my_dsl random_programs))
+
+; the exact text of messages
+
+(cram
+ (deps %{bin:physim}))
